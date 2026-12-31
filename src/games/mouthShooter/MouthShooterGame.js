@@ -1,6 +1,6 @@
-import { BaseGame } from '../../core/baseGame.js?v=1.0.7';
-import { MOUTH_OUTER_LOOP } from '../../core/faceDetector.js?v=1.0.7';
-import { drawRoundRect } from '../../core/handGestureUtils.js?v=1.0.7';
+import { BaseGame } from '../../core/baseGame.js?v=1.0.13';
+import { MOUTH_OUTER_LOOP } from '../../core/faceDetector.js?v=1.0.13';
+import { drawRoundRect } from '../../core/handGestureUtils.js?v=1.0.13';
 
 const DART_COOLDOWN_SEC = 0.38;
 const CANNON_COOLDOWN_SEC = 0.95;

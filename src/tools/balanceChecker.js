@@ -1,10 +1,10 @@
-import { drawRoundRect } from '../core/handGestureUtils.js?v=1.0.7';
+import { drawRoundRect } from '../core/handGestureUtils.js?v=1.0.13';
 import {
   evaluateAgainstRef,
   getAgeGroupMeta,
   STABILOMETRY_CITATION,
   STABILOMETRY_REF
-} from '../data/stabilometryReference.js?v=1.0.7';
+} from '../data/stabilometryReference.js?v=1.0.13';
 
 const HISTORY_STORAGE_KEY = 'reha-motion-balance-history';
 const MAX_HISTORY_ENTRIES = 20;
@@ -29,7 +29,7 @@ const RANK_BG = {
 
 const HOLD_MODES = {
   horizontal: { id: 'horizontal', label: '水平持ち（お盆）', short: '水平持ち' },
-  vertical: { id: 'vertical', label: '胸当て持ち（垂直）', short: '胸当て垂直' }
+  vertical: { id: 'vertical', label: 'おへそ・体幹当て（垂直）', short: '体幹垂直' }
 };
 
 const CONDITIONS = {
@@ -350,9 +350,101 @@ function analyzeSway(samples, durationSec) {
 }
 
 /**
+ * 前後軸（AP）専用の呼吸リズム軽減フィルタ（0.15〜0.42 Hz の明確な単一周期のみ）
+ * - 左右軸（ML）は一切変更しない
+ * - 規則的な周期ピークが目立つときだけ 0.85 倍で差し引き、過剰補正を防ぐ
+ */
+function applyRespiratoryFilter(samples) {
+  const noOp = {
+    samples,
+    meta: { applied: false, freqHz: 0, breathsPerMin: 0, ampDeg: 0 }
+  };
+  const n = samples?.length || 0;
+  if (n < 60) return noOp;
+  const totalDur = (samples[n - 1].t ?? 0) - (samples[0].t ?? 0);
+  if (totalDur < 10) return noOp;
+
+  let meanAp = 0;
+  for (let i = 0; i < n; i += 1) meanAp += samples[i].ap;
+  meanAp /= n;
+
+  const y = new Array(n);
+  let totalVar = 0;
+  for (let i = 0; i < n; i += 1) {
+    const d = samples[i].ap - meanAp;
+    y[i] = d;
+    totalVar += d * d;
+  }
+  totalVar /= n;
+  if (totalVar < 0.005) return noOp;
+
+  // 0.15〜0.42 Hz（9〜25 回/分）を 0.005 Hz 刻みで最小二乗スキャン
+  let bestFreq = 0;
+  let bestA = 0;
+  let bestB = 0;
+  let bestE = 0;
+  let sumE = 0;
+  let freqCount = 0;
+
+  for (let f = 0.15; f <= 0.4201; f += 0.005) {
+    const w = Math.PI * 2 * f;
+    let sc = 0;
+    let ss = 0;
+    for (let i = 0; i < n; i += 1) {
+      const ang = w * samples[i].t;
+      sc += y[i] * Math.cos(ang);
+      ss += y[i] * Math.sin(ang);
+    }
+    const a = (2 * sc) / n;
+    const b = (2 * ss) / n;
+    const energy = 0.5 * (a * a + b * b);
+    sumE += energy;
+    freqCount += 1;
+    if (energy > bestE) {
+      bestE = energy;
+      bestFreq = f;
+      bestA = a;
+      bestB = b;
+    }
+  }
+
+  const avgBandE = sumE / Math.max(1, freqCount);
+  const bestAmp = Math.hypot(bestA, bestB);
+  const prominence = bestE / Math.max(1e-6, avgBandE);
+  const varianceShare = bestE / Math.max(1e-6, totalVar);
+
+  if (bestAmp < 0.12 || prominence < 2.2 || varianceShare < 0.12) {
+    return noOp;
+  }
+
+  const bestW = Math.PI * 2 * bestFreq;
+  const gain = 0.85;
+  const filtered = samples.map((s) => {
+    const ang = bestW * s.t;
+    const respWave = bestA * Math.cos(ang) + bestB * Math.sin(ang);
+    return {
+      t: s.t,
+      ml: s.ml,
+      ap: s.ap - gain * respWave
+    };
+  });
+
+  return {
+    samples: filtered,
+    meta: {
+      applied: true,
+      freqHz: bestFreq,
+      breathsPerMin: Math.round(bestFreq * 60),
+      ampDeg: bestAmp
+    }
+  };
+}
+
+/**
  * 重心バランス計測ツール（iPad ジャイロ・加速度センサー）
- * - 水平持ち（お盆）と胸当て垂直持ちの両方に対応（重力ベクトル基準でジンバルロック回避）
+ * - 水平持ち（お盆）とおへそ・体幹当て垂直持ちの両方に対応（重力ベクトル基準でジンバルロック回避）
  * - 単回計測／開眼・閉眼比較（ロンベルグ比目安）、検査モード／水準器練習モード
+ * - 呼吸補正ON/OFF（前後軸ピーク自動軽減・補正前後の波形比較）、結果リセット＆履歴クリア
  * - localStorage 履歴保存＆前回比較、PNG レポート保存、PC サンプル試用モード
  */
 export class BalanceChecker {
@@ -368,7 +460,9 @@ export class BalanceChecker {
     cancelButton,
     nextClosedButton,
     sampleButton,
+    resetButton,
     saveButton,
+    respFilterButton,
     statusOverlayElement,
     statusSpinnerElement,
     statusTextElement,
@@ -392,7 +486,9 @@ export class BalanceChecker {
     this.cancelBtn = cancelButton;
     this.nextClosedBtn = nextClosedButton;
     this.sampleBtn = sampleButton;
+    this.resetBtn = resetButton;
     this.saveBtn = saveButton;
+    this.respFilterBtn = respFilterButton;
 
     this.statusOverlayEl = statusOverlayElement;
     this.statusSpinnerEl = statusSpinnerElement;
@@ -403,11 +499,12 @@ export class BalanceChecker {
     this.audioManager = audioManager;
 
     this.holdMode = 'horizontal'; // 'horizontal' | 'vertical'
-    this.durationSec = 30; // 15 | 30 | 60
+    this.durationSec = 60; // 15 | 30 | 60（論文基準と同じ60秒を標準）
     this.mode = 'single'; // 'single' | 'romberg'
     this.displayMode = 'exam'; // 'exam' | 'practice'
     this.condition = 'eyes_open';
     this.ageGroup = '70-79';
+    this.respFilterEnabled = false;
 
     this.phase = 'idle'; // 'idle' | 'countdown' | 'measuring' | 'result'
     this.rombergStep = 1; // 1: 開眼, 2: 閉眼
@@ -493,9 +590,24 @@ export class BalanceChecker {
       this.startMeasurement({ useSample: true });
     });
 
+    this.resetBtn?.addEventListener('click', () => {
+      this.audioManager.unlock();
+      this.audioManager.playUiTap();
+      this.resetResults();
+    });
+
     this.saveBtn?.addEventListener('click', () => {
       this.audioManager.unlock();
       this.saveReport();
+    });
+
+    // 履歴クリアボタン（動的生成のためイベント委譲で1回だけ登録）
+    this.historyBoxEl?.addEventListener('click', (event) => {
+      const btn = event.target?.closest?.('[data-balance-clear-history]');
+      if (!btn) return;
+      this.audioManager.unlock();
+      this.audioManager.playUiTap();
+      this.clearHistory();
     });
 
     sampleFallbackButton?.addEventListener('click', () => {
@@ -558,6 +670,7 @@ export class BalanceChecker {
     const n = Number(sec);
     if (![15, 30, 60].includes(n)) return;
     this.durationSec = n;
+    this._syncControlsUI();
   }
 
   setMode(mode) {
@@ -581,7 +694,66 @@ export class BalanceChecker {
   setCondition(conditionId) {
     if (!CONDITIONS[conditionId]) return;
     this.condition = conditionId;
+    this._syncControlsUI();
     this._renderHistoryCard();
+  }
+
+  setRespFilter(enabled) {
+    this.respFilterEnabled = Boolean(enabled);
+    if (this.respFilterBtn) {
+      this.respFilterBtn.setAttribute('aria-pressed', String(this.respFilterEnabled));
+      this.respFilterBtn.classList.toggle('is-active', this.respFilterEnabled);
+      this.respFilterBtn.textContent = this.respFilterEnabled ? '🫁 呼吸補正 ON' : '🫁 呼吸補正 OFF';
+    }
+    if (this.phase === 'result' && this._hasResultToShow()) {
+      this._renderResultSidePanel();
+    }
+  }
+
+  resetResults() {
+    this._detachSensorListeners();
+    this.resultSingle = null;
+    this.resultRomberg = { open: null, closed: null };
+    this.currentSamples = [];
+    this.liveTrail = [];
+    this.rombergStep = 1;
+    this.phase = 'idle';
+    this._syncControlsUI();
+    this._renderIdlePanel();
+  }
+
+  clearHistory() {
+    const ok = window.confirm('端末内に保存された重心バランスの履歴をすべて削除しますか？');
+    if (!ok) return;
+    this.history = [];
+    try {
+      window.localStorage?.removeItem(HISTORY_STORAGE_KEY);
+    } catch {
+      // 無視
+    }
+    this._renderHistoryCard();
+  }
+
+  _resolveRecord(record) {
+    if (!record) return null;
+    const rawSamples = record.rawSamples || record.samples || [];
+    if (!this.respFilterEnabled) {
+      return {
+        ...record,
+        rawSamples,
+        samples: rawSamples,
+        analysis: record.analysis || analyzeSway(rawSamples, record.durationSec),
+        respMeta: { applied: false, freqHz: 0, breathsPerMin: 0, ampDeg: 0 }
+      };
+    }
+    const res = applyRespiratoryFilter(rawSamples);
+    return {
+      ...record,
+      rawSamples,
+      samples: res.samples,
+      analysis: analyzeSway(res.samples, record.durationSec),
+      respMeta: res.meta
+    };
   }
 
   setAgeGroup(ageGroupId) {
@@ -865,7 +1037,8 @@ export class BalanceChecker {
     this._detachSensorListeners();
     this.audioManager.playFinishFanfare();
 
-    const analysis = analyzeSway(this.currentSamples, this.durationSec);
+    const rawSamples = [...this.currentSamples];
+    const analysis = analyzeSway(rawSamples, this.durationSec);
     const condId = this._getCurrentConditionId();
     const record = {
       timestamp: formatTimestamp(),
@@ -873,7 +1046,8 @@ export class BalanceChecker {
       condition: condId,
       durationSec: this.durationSec,
       isSample: this.isSampleMode,
-      samples: [...this.currentSamples],
+      rawSamples,
+      samples: rawSamples,
       analysis
     };
     this.activeReportTimestamp = record.timestamp;
@@ -1047,12 +1221,12 @@ export class BalanceChecker {
     ctx.font = '900 28px "Hiragino Sans", "Yu Gothic UI", sans-serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText(this.holdMode === 'vertical' ? '📱 胸当て持ち（垂直）' : '🤲 水平持ち（お盆）', cx, cy - 30);
+    ctx.fillText(this.holdMode === 'vertical' ? '📱 おへそ・体幹当て（垂直）' : '🤲 水平持ち（お盆）', cx, cy - 30);
 
     ctx.fillStyle = '#f8fafc';
     ctx.font = '700 18px "Hiragino Sans", "Yu Gothic UI", sans-serif';
     const guideLine = this.holdMode === 'vertical'
-      ? '画面を正面または自分側に向け、胸に軽く当てて立ちます'
+      ? '呼吸の揺れを抑えるため、おへそ〜下腹部に軽く当てて立ちます'
       : 'iPad を両手でお盆のように水平に持って立ちます';
     ctx.fillText(guideLine, cx, cy + 12);
 
@@ -1373,9 +1547,11 @@ export class BalanceChecker {
 
   _drawTimeSeries(ctx, x, y, w, h, record, labelPrefix = '') {
     const samples = record?.samples || [];
+    const rawSamples = record?.rawSamples || samples;
+    const respApplied = Boolean(this.respFilterEnabled && record?.respMeta?.applied);
     const dur = Math.max(1, record?.durationSec || this.durationSec);
     let maxAbs = 2.0;
-    for (const s of samples) {
+    for (const s of rawSamples) {
       maxAbs = Math.max(maxAbs, Math.abs(s.ml), Math.abs(s.ap));
     }
     const maxDeg = Math.min(12, Math.max(2.5, Math.ceil(maxAbs * 1.15)));
@@ -1403,29 +1579,36 @@ export class BalanceChecker {
     const plotW = Math.max(40, w - 44);
     const plotHalfH = h * 0.38;
 
-    const plotLine = (key, color) => {
-      if (samples.length < 2) return;
+    const plotLine = (src, key, color, dashed = false, lineWidth = 2) => {
+      if (src.length < 2) return;
+      ctx.save();
+      if (dashed) ctx.setLineDash([4, 4]);
       ctx.strokeStyle = color;
-      ctx.lineWidth = 2;
+      ctx.lineWidth = lineWidth;
       ctx.lineJoin = 'round';
       ctx.beginPath();
-      samples.forEach((s, idx) => {
+      src.forEach((s, idx) => {
         const px = plotX + clamp(s.t / dur, 0, 1) * plotW;
         const py = midY - clamp(s[key] / maxDeg, -1, 1) * plotHalfH;
         if (idx === 0) ctx.moveTo(px, py);
         else ctx.lineTo(px, py);
       });
       ctx.stroke();
+      ctx.restore();
     };
 
-    plotLine('ml', '#38bdf8');
-    plotLine('ap', '#fb923c');
+    if (respApplied) {
+      plotLine(rawSamples, 'ap', 'rgba(251, 146, 60, 0.38)', true, 1.5);
+    }
+    plotLine(samples, 'ml', '#38bdf8');
+    plotLine(samples, 'ap', '#fb923c');
 
     ctx.font = '700 11px "Hiragino Sans", "Yu Gothic UI", sans-serif';
     ctx.fillStyle = '#cbd5e1';
     ctx.textAlign = 'left';
     ctx.textBaseline = 'middle';
-    ctx.fillText(`${labelPrefix}時系列（±${maxDeg}°）`, plotX, y + 12);
+    const respSuffix = respApplied ? ` · 呼吸補正(${record.respMeta.breathsPerMin}回/分)` : '';
+    ctx.fillText(`${labelPrefix}時系列（±${maxDeg}°）${respSuffix}`, plotX, y + 12);
 
     ctx.textAlign = 'right';
     ctx.fillStyle = '#38bdf8';
@@ -1443,8 +1626,8 @@ export class BalanceChecker {
 
   _renderResultCanvas(ctx, W, H) {
     const isRombergBoth = Boolean(this.mode === 'romberg' && this.resultRomberg.open && this.resultRomberg.closed);
-    const primary = isRombergBoth ? this.resultRomberg.open : this.resultSingle;
-    const secondary = isRombergBoth ? this.resultRomberg.closed : null;
+    const primary = this._resolveRecord(isRombergBoth ? this.resultRomberg.open : this.resultSingle);
+    const secondary = isRombergBoth ? this._resolveRecord(this.resultRomberg.closed) : null;
     if (!primary) return;
 
     const topLabelY = 22;
@@ -1500,7 +1683,7 @@ export class BalanceChecker {
     if (this.adviceEl) {
       this.adviceEl.textContent =
         this.holdMode === 'vertical'
-          ? '胸に軽く当てて立つと、腕のブレが少なく体幹の揺れを測りやすくなります。'
+          ? '呼吸の影響を減らすため、胸ではなく「おへそ〜下腹部（骨盤の前）」に軽く当てて両手で支えましょう。'
           : 'iPad を両手でお盆のように水平に持ち、「計測スタート」を押してください。';
     }
     this._renderHistoryCard();
@@ -1512,55 +1695,58 @@ export class BalanceChecker {
     }
   }
 
-  _buildComparisonCards(active, isRombergBoth) {
+  _buildComparisonCards(active, isRombergBoth, openResolved = null) {
     const a = active.analysis;
     const ageMeta = getAgeGroupMeta(this.ageGroup);
     const refGroup = STABILOMETRY_REF[this.ageGroup];
-    const isTwoLeg = active.condition === 'eyes_open' || active.condition === 'eyes_closed';
-    const condRef = isTwoLeg && refGroup ? refGroup[active.condition] : null;
+    // 論文（浅井ら2021）との比較はノイズを避けるため「開眼・両脚立位・60秒」のみに表示
+    const showRef = !isRombergBoth && active.condition === 'eyes_open' && active.durationSec === 60;
+    const condRef = showRef && refGroup ? refGroup.eyes_open : null;
+    const respNote = this.respFilterEnabled
+      ? active.respMeta?.applied
+        ? ` / 呼吸補正ON（約${active.respMeta.breathsPerMin}回/分の前後波軽減）`
+        : ' / 呼吸補正ON（明確な周期波なし）'
+      : '';
     const cards = [
       {
         label: '安定度スコア（目安）',
         value: `${a.stabilityScore}点`,
-        detail: `${HOLD_MODES[active.holdMode]?.short || ''}・${CONDITIONS[active.condition]?.label || ''}${active.isSample ? '（サンプル）' : ''}`,
+        detail: `${HOLD_MODES[active.holdMode]?.short || ''}・${CONDITIONS[active.condition]?.label || ''}・${active.durationSec}秒${active.isSample ? '（サンプル）' : ''}${respNote}`,
         rank: a.rank,
         refMeta: null
       }
     ];
 
-    if (isRombergBoth && refGroup?.romberg) {
-      const openA = this.resultRomberg.open.analysis;
+    if (isRombergBoth && openResolved) {
+      const openA = openResolved.analysis;
       const pathRatio = a.pathCm / Math.max(0.1, openA.pathCm);
       const envRatio = a.envAreaCm2 / Math.max(0.05, openA.envAreaCm2);
-      const evalPath = evaluateAgainstRef(pathRatio, refGroup.romberg.totalPath, 'upper');
-      const evalEnv = evaluateAgainstRef(envRatio, refGroup.romberg.envArea, 'upper');
       cards.push(
         {
           label: 'ロンベルグ率（総軌跡長）',
           value: `${pathRatio.toFixed(2)}倍`,
-          detail: `${ageMeta.short}平均 ${refGroup.romberg.totalPath.m.toFixed(2)}±${refGroup.romberg.totalPath.sd.toFixed(2)}（上限 ${refGroup.romberg.totalPath.p95.toFixed(2)}〜${refGroup.romberg.totalPath.upper2sd.toFixed(2)}）`,
-          rank: evalPath.rank,
-          refMeta: evalPath
+          detail: `開眼 ${openA.pathCm.toFixed(1)}cm → 閉眼 ${a.pathCm.toFixed(1)}cm（参考：基準値比較は開眼単独時）`,
+          rank: pathRatio < 1.5 ? 'good' : pathRatio < 2.2 ? 'warn' : 'alert',
+          refMeta: null
         },
         {
           label: 'ロンベルグ率（外周面積）',
           value: `${envRatio.toFixed(2)}倍`,
-          detail: `${ageMeta.short}平均 ${refGroup.romberg.envArea.m.toFixed(2)}±${refGroup.romberg.envArea.sd.toFixed(2)}（上限 ${refGroup.romberg.envArea.p95.toFixed(2)}〜${refGroup.romberg.envArea.upper2sd.toFixed(2)}）`,
-          rank: evalEnv.rank,
-          refMeta: evalEnv
+          detail: `開眼 ${openA.envAreaCm2.toFixed(2)}cm² → 閉眼 ${a.envAreaCm2.toFixed(2)}cm²`,
+          rank: envRatio < 1.8 ? 'good' : envRatio < 2.6 ? 'warn' : 'alert',
+          refMeta: null
         }
       );
     }
 
     if (condRef) {
       const evalUnit = evaluateAgainstRef(a.velCmPerSec, condRef.unitPath, 'upper');
-      const evalTotal = evaluateAgainstRef(a.path60Cm, condRef.totalPath, 'upper');
+      const evalTotal = evaluateAgainstRef(a.pathCm, condRef.totalPath, 'upper');
       const evalEnvArea = evaluateAgainstRef(a.envAreaCm2, condRef.envArea, 'upper');
       const evalRmsArea = evaluateAgainstRef(a.rmsAreaCm2, condRef.rmsArea, 'upper');
       const evalRectArea = evaluateAgainstRef(a.rectAreaCm2, condRef.rectArea, 'upper');
       const evalPpa = evaluateAgainstRef(a.pathPerArea, condRef.pathPerArea, 'lower');
 
-      const durNote = active.durationSec === 60 ? '' : '60秒換算 / ';
       cards.push(
         {
           label: '単位軌跡長（cm/秒）',
@@ -1570,9 +1756,9 @@ export class BalanceChecker {
           refMeta: evalUnit
         },
         {
-          label: '総軌跡長（cm）',
-          value: `${a.path60Cm.toFixed(1)} cm`,
-          detail: `${durNote}${ageMeta.short}平均 ${condRef.totalPath.m.toFixed(1)}±${condRef.totalPath.sd.toFixed(1)}`,
+          label: '総軌跡長（60秒・cm）',
+          value: `${a.pathCm.toFixed(1)} cm`,
+          detail: `${ageMeta.short}平均 ${condRef.totalPath.m.toFixed(1)}±${condRef.totalPath.sd.toFixed(1)}`,
           rank: evalTotal.rank,
           refMeta: evalTotal
         },
@@ -1651,11 +1837,12 @@ export class BalanceChecker {
 
   _renderResultSidePanel() {
     const isRombergBoth = Boolean(this.mode === 'romberg' && this.resultRomberg.open && this.resultRomberg.closed);
-    const active = isRombergBoth ? this.resultRomberg.closed : this.resultSingle;
+    const openResolved = isRombergBoth ? this._resolveRecord(this.resultRomberg.open) : null;
+    const active = this._resolveRecord(isRombergBoth ? this.resultRomberg.closed : this.resultSingle);
     if (!active) return;
 
     const a = active.analysis;
-    const { cards, hasRef } = this._buildComparisonCards(active, isRombergBoth);
+    const { cards, hasRef } = this._buildComparisonCards(active, isRombergBoth, openResolved);
 
     if (this.metricsListEl) {
       this.metricsListEl.innerHTML = cards
@@ -1707,7 +1894,7 @@ export class BalanceChecker {
         this.adviceEl.textContent =
           '開眼の計測が終わりました！安全を確認して「👁️ 閉眼を計測」を押すと重ね比較できます。';
       } else if (!hasRef) {
-        this.adviceEl.textContent = `${a.advice}（浅井ら2021の基準値は開眼・閉眼の両脚立位で比較できます）`;
+        this.adviceEl.textContent = `${a.advice}（基準値比較は「開眼・両脚・60秒」計測時のみ表示されます）`;
       } else {
         this.adviceEl.textContent = a.advice;
       }
@@ -1723,11 +1910,16 @@ export class BalanceChecker {
     this.sampleBtn?.classList.toggle('is-hidden', busy);
     this.cancelBtn?.classList.toggle('is-hidden', !busy);
     this.nextClosedBtn?.classList.toggle('is-hidden', !waitClosed);
+    this.resetBtn?.classList.toggle('is-hidden', !(hasResult && !busy));
     if (this.saveBtn) {
       this.saveBtn.disabled = !hasResult;
     }
     if (this.conditionSelectEl) {
       this.conditionSelectEl.disabled = this.mode === 'romberg' || busy;
+    }
+    if (this.ageSelectEl) {
+      const canCompare = this.durationSec === 60 && this.mode === 'single' && this.condition === 'eyes_open';
+      this.ageSelectEl.disabled = busy || !canCompare;
     }
     if (this.startBtn) {
       this.startBtn.textContent = hasResult ? '↻ もう一度計測' : '▶ 計測スタート';
@@ -1763,9 +1955,17 @@ export class BalanceChecker {
     const matching = this.history.filter(
       (item) => item.holdMode === this.holdMode && item.condition === cond
     );
+    const clearBtnHtml = this.history.length > 0
+      ? '<button type="button" class="balance-history-clear" data-balance-clear-history>🗑️ 履歴クリア</button>'
+      : '';
+
     if (matching.length === 0) {
-      this.historyBoxEl.innerHTML =
-        '<span class="balance-history-title">前回との比較（端末内履歴）</span><p class="balance-history-text">実測データがまだありません（同じ持ち方・条件で記録されます）。</p>';
+      this.historyBoxEl.innerHTML = `
+        <div class="balance-history-header">
+          <span class="balance-history-title">前回との比較（端末内履歴）</span>
+          ${clearBtnHtml}
+        </div>
+        <p class="balance-history-text">実測データがまだありません（同じ持ち方・条件で記録されます）。</p>`;
       return;
     }
 
@@ -1779,7 +1979,10 @@ export class BalanceChecker {
     }
 
     this.historyBoxEl.innerHTML = `
-      <span class="balance-history-title">端末内履歴（同条件 ${matching.length}件）</span>
+      <div class="balance-history-header">
+        <span class="balance-history-title">端末内履歴（同条件 ${matching.length}件）</span>
+        ${clearBtnHtml}
+      </div>
       <p class="balance-history-text">
         最新：${latest.timestamp} ／ 線長 ${latest.pathDeg}° ／ ${latest.velDegPerSec}°/秒
         ${deltaText ? `<br><strong>${deltaText}</strong>` : ''}
@@ -1789,8 +1992,8 @@ export class BalanceChecker {
   saveReport() {
     if (!this._hasResultToShow()) return;
     const isRombergBoth = Boolean(this.mode === 'romberg' && this.resultRomberg.open && this.resultRomberg.closed);
-    const primary = isRombergBoth ? this.resultRomberg.open : this.resultSingle;
-    const secondary = isRombergBoth ? this.resultRomberg.closed : null;
+    const primary = this._resolveRecord(isRombergBoth ? this.resultRomberg.open : this.resultSingle);
+    const secondary = isRombergBoth ? this._resolveRecord(this.resultRomberg.closed) : null;
     if (!primary) return;
 
     const active = secondary || primary;
@@ -1798,7 +2001,7 @@ export class BalanceChecker {
 
     const out = document.createElement('canvas');
     out.width = 1280;
-    out.height = 800;
+    out.height = 960;
     const ctx = out.getContext('2d');
 
     ctx.fillStyle = '#0f172a';
@@ -1814,10 +2017,11 @@ export class BalanceChecker {
     const holdText = HOLD_MODES[active.holdMode]?.short || '';
     const condText = isRombergBoth ? '開眼＋閉眼比較' : CONDITIONS[active.condition]?.label || '';
     const ageMeta = getAgeGroupMeta(this.ageGroup);
-    const isTwoLeg = active.condition === 'eyes_open' || active.condition === 'eyes_closed';
-    const refTag = isTwoLeg ? `・${ageMeta.label}基準` : '';
+    const showRef = !isRombergBoth && active.condition === 'eyes_open' && active.durationSec === 60;
+    const refTag = showRef ? `・${ageMeta.label}基準` : '';
+    const respTag = this.respFilterEnabled ? '・呼吸補正ON' : '';
     ctx.fillText(
-      `重心バランスレポート（${holdText}・${condText}・${active.durationSec}秒${refTag}）`,
+      `重心バランスレポート（${holdText}・${condText}・${active.durationSec}秒${refTag}${respTag}）`,
       32,
       38
     );
@@ -1833,7 +2037,7 @@ export class BalanceChecker {
     const rx = 716;
     const rw = 532;
     let ry = 98;
-    const { cards } = this._buildComparisonCards(active, isRombergBoth);
+    const { cards } = this._buildComparisonCards(active, isRombergBoth, isRombergBoth ? primary : null);
     const shownCards = cards.slice(0, 8);
     const rowH = shownCards.length >= 8 ? 50 : 54;
     const rowGap = 6;
@@ -1883,16 +2087,85 @@ export class BalanceChecker {
     drawBar(barStartY, '左', '右', a.leftPct, '#0ea5e9', '#14b8a6');
     drawBar(barStartY + 38, '後ろ', '前', a.backPct, '#f97316', '#facc15');
 
-    // アドバイス＆出典注記
+    // アドバイス
     ctx.fillStyle = '#fde68a';
     ctx.font = '700 15px "Hiragino Sans", "Yu Gothic UI", sans-serif';
     ctx.textAlign = 'left';
-    ctx.fillText(`コメント：${a.advice}`, 32, 756);
+    ctx.fillText(`コメント：${a.advice}`, 32, 754);
+
+    // 📖 項目の見方（お持ち帰り用かんたんガイド）
+    const guideX = 32;
+    const guideY = 776;
+    const guideW = 1216;
+    const guideH = 148;
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.06)';
+    ctx.strokeStyle = 'rgba(94, 234, 212, 0.45)';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    drawRoundRect(ctx, guideX, guideY, guideW, guideH, 12);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = '#5eead4';
+    ctx.font = '800 15px "Hiragino Sans", "Yu Gothic UI", sans-serif';
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('📖 項目の見方（お持ち帰り用かんたんガイド）', guideX + 18, guideY + 22);
+
+    const guideItems = showRef
+      ? [
+          ['単位軌跡長', '1秒あたりの揺れの速さ。小さいほど姿勢が安定しています。'],
+          ['総軌跡長', '計測中に重心が動いた線の合計。短いほど揺れが少ない目安です。'],
+          ['外周面積', '揺れた範囲の一番外側の広さ。小さいほど狭い範囲で保てています。'],
+          ['実効値面積', '平均的な揺れの広がり。一時的なグラつきに影響されにくい指標です。'],
+          ['矩形面積', '左右幅×前後幅の四角の広さ。最大でどれだけ揺れたかの目安です。'],
+          ['単位面積軌跡長', '狭い範囲で細かく支える力。大きいほど微調整が上手な傾向です。'],
+          ['平均の偏り／バー', '中心から前後左右のどちらに体重が寄っていたかの割合です。'],
+          ['判定バッジ', '同年代平均と比べた目安（緑＝範囲内／黄＝要注意／橙＝大きめ）。']
+        ]
+      : [
+          ['総軌跡長（線長）', '計測中に重心が動いた線の合計。短いほど揺れが少ない目安です。'],
+          ['単位時間軌跡長', '1秒あたりの揺れの速さ。小さいほど姿勢が安定しています。'],
+          ['動揺の幅', '左右・前後に最大でどれだけ揺れたかの幅です。'],
+          ['95%楕円／外周面積', '揺れの95%が収まる広がり。小さいほど安定しています。'],
+          ['平均の偏り／バー', '中心から前後左右のどちらに体重が寄っていたかの割合です。'],
+          ['スタビログラム', '上から見た揺れの軌跡（青→緑→橙の順、●が平均位置）。'],
+          ['時系列グラフ', '時間ごとの左右（青）・前後（橙）の揺れ。グラついた瞬間がわかります。'],
+          isRombergBoth
+            ? ['ロンベルグ率', '閉眼÷開眼の倍率。大きいほど視覚に頼って立っている目安です。']
+            : ['安定度スコア', '揺れの速さと広がりから算出した分かりやすい目安点です。']
+        ];
+
+    const colW = 584;
+    const colGap = 16;
+    const startGuideY = guideY + 48;
+    const rowStep = 26;
+    for (let i = 0; i < guideItems.length; i += 1) {
+      const col = i < 4 ? 0 : 1;
+      const row = i % 4;
+      const gx = guideX + 18 + col * (colW + colGap);
+      const gy = startGuideY + row * rowStep;
+      const [term, desc] = guideItems[i];
+      ctx.fillStyle = '#fde68a';
+      ctx.font = '800 13px "Hiragino Sans", "Yu Gothic UI", sans-serif';
+      const termText = `・${term}：`;
+      ctx.fillText(termText, gx, gy);
+      const tw = ctx.measureText(termText).width;
+      ctx.fillStyle = '#e2e8f0';
+      ctx.font = '600 13px "Hiragino Sans", "Yu Gothic UI", sans-serif';
+      ctx.fillText(desc, gx + tw, gy);
+    }
+
+    // 出典・免責注記
     ctx.fillStyle = '#94a3b8';
     ctx.font = '600 12px "Hiragino Sans", "Yu Gothic UI", sans-serif';
-    ctx.fillText(`出典：${STABILOMETRY_CITATION}`, 32, 780);
+    if (showRef) {
+      ctx.fillText(`出典：${STABILOMETRY_CITATION}`, 32, 942);
+    } else {
+      ctx.fillText('※ 基準値比較は開眼・両脚立位（60秒）計測時のみ表示', 32, 942);
+    }
     ctx.textAlign = 'right';
-    ctx.fillText('※ 端末傾き換算による参考比較であり医療診断ではありません', out.width - 32, 780);
+    ctx.fillText('※ 端末傾き換算による目安値であり医療診断ではありません', out.width - 32, 942);
 
     const filename = `balance-report-${formatFileStamp()}.png`;
     const triggerDownload = (url) => {

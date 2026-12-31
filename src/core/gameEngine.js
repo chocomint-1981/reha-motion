@@ -1,4 +1,4 @@
-import { LANDMARKS } from './poseDetector.js?v=1.0.7';
+import { LANDMARKS } from './poseDetector.js?v=1.0.13';
 
 const COUNTDOWN_TOTAL_SEC = 3.7;
 
@@ -196,14 +196,6 @@ export class GameEngine {
 
     this.activeGameDef = gameDef;
     this.activeSettings = { ...settings };
-    const rawDuration = Number(settings.duration);
-    this.isEndless = Number.isFinite(rawDuration) && rawDuration === 0;
-    this.remainingTime = this.isEndless ? 0 : rawDuration > 0 ? rawDuration : 30;
-    this.elapsedTime = 0;
-    this.lastDisplayedSec = -1;
-    if (this.hudTimeLabelEl) {
-      this.hudTimeLabelEl.textContent = this.isEndless ? 'けいか時間' : 'のこり時間';
-    }
     this.hasCameraError = false;
 
     if (typeof useDebugMouse === 'boolean') {
@@ -214,8 +206,6 @@ export class GameEngine {
     this._attachListeners();
     this._handleResize();
     this._clearPopups();
-    this._updateHudScore(0);
-    this._updateHudTime(this.remainingTime);
 
     this.activeGame = gameDef.createGame({
       settings: this.activeSettings,
@@ -225,6 +215,17 @@ export class GameEngine {
       onGameOver: (opts) => this._finishSession(opts)
     });
     this.activeGame.init(this.viewport);
+
+    const rawDuration = Number(this.activeGame?.getDuration?.() ?? settings.duration);
+    this.isEndless = Number.isFinite(rawDuration) && rawDuration === 0;
+    this.remainingTime = this.isEndless ? 0 : rawDuration > 0 ? rawDuration : 30;
+    this.elapsedTime = 0;
+    this.lastDisplayedSec = -1;
+    if (this.hudTimeLabelEl) {
+      this.hudTimeLabelEl.textContent = this.isEndless ? 'けいか時間' : 'のこり時間';
+    }
+    this._updateHudScore(0);
+    this._updateHudTime(this.remainingTime);
 
     if (this.isDebugMouse) {
       this._beginPrePlay();
@@ -374,7 +375,7 @@ export class GameEngine {
     this.phase = 'countdown';
     this.countdownElapsed = 0;
     this.lastCountdownCue = null;
-    const rawDuration = Number(this.activeSettings.duration);
+    const rawDuration = Number(this.activeGame?.getDuration?.() ?? this.activeSettings.duration);
     this.isEndless = Number.isFinite(rawDuration) && rawDuration === 0;
     this.remainingTime = this.isEndless ? 0 : rawDuration > 0 ? rawDuration : 30;
     this.elapsedTime = 0;

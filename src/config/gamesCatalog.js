@@ -1,9 +1,9 @@
-import { MoleWhackGame } from '../games/moleWhack/MoleWhackGame.js?v=1.0.7';
-import { SkyFlightGame } from '../games/skyFlight/SkyFlightGame.js?v=1.0.7';
-import { SitToStandGame } from '../games/sitToStand/SitToStandGame.js?v=1.0.7';
-import { PlateTowerGame } from '../games/plateTower/PlateTowerGame.js?v=1.0.7';
-import { SuikaMergeGame } from '../games/suikaMerge/SuikaMergeGame.js?v=1.0.7';
-import { MouthShooterGame } from '../games/mouthShooter/MouthShooterGame.js?v=1.0.7';
+import { MoleWhackGame } from '../games/moleWhack/MoleWhackGame.js?v=1.0.13';
+import { SkyFlightGame } from '../games/skyFlight/SkyFlightGame.js?v=1.0.13';
+import { SitToStandGame } from '../games/sitToStand/SitToStandGame.js?v=1.0.13';
+import { PlateTowerGame } from '../games/plateTower/PlateTowerGame.js?v=1.0.13';
+import { SuikaMergeGame } from '../games/suikaMerge/SuikaMergeGame.js?v=1.0.13';
+import { MouthShooterGame } from '../games/mouthShooter/MouthShooterGame.js?v=1.0.13';
 
 /**
  * 拡張可能なゲームカタログ
@@ -84,11 +84,11 @@ export const GAME_CATALOG = [
       },
       {
         key: 'craft',
-        label: '乗るもの',
+        label: '乗るもの（操作モード）',
         options: [
-          { value: 'glider', label: 'グライダー', sub: '安定感のある翼' },
-          { value: 'paper', label: '紙ひこうき', sub: '軽やかにスイスイ' },
-          { value: 'bird', label: 'あおどり', sub: '羽ばたいて空を飛ぶ' }
+          { value: 'glider', label: 'グライダー', sub: 'やさしい（小さな動きで安定）' },
+          { value: 'paper', label: '紙ひこうき', sub: 'しっかり（左右1.3倍・前後1.0倍）' },
+          { value: 'bird', label: 'あおどり', sub: '羽ばたき（両腕パタパタで上昇）' }
         ]
       }
     ],
@@ -195,18 +195,19 @@ export const GAME_CATALOG = [
     status: 'ready',
     visionModel: 'hand',
     defaultSettings: {
-      duration: 0,
+      suikaMode: 'endless',
       handMode: 'right',
       pinchFinger: 'any',
       boxSize: 'wide'
     },
     settingsSchema: [
       {
-        key: 'duration',
-        label: '制限時間',
+        key: 'suikaMode',
+        label: 'ゲームモード',
         options: [
-          { value: 0, label: 'なし', sub: 'あふれるまで挑戦' },
-          { value: 90, label: '90秒', sub: '時間内でチャレンジ' }
+          { value: 'endless', label: '無限モード', sub: 'あふれるまで挑戦（得点）' },
+          { value: 'suika_race', label: 'スイカができるまで', sub: '完成タイムに挑戦（時間）' },
+          { value: 'time_150', label: '150秒アタック', sub: '2分半でハイスコア（得点）' }
         ]
       },
       {

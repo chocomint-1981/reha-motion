@@ -1,9 +1,9 @@
-import { BaseGame } from '../../core/baseGame.js?v=1.0.7';
+import { BaseGame } from '../../core/baseGame.js?v=1.0.13';
 import {
   analyzeHand,
   drawRoundRect,
   renderHandOverlay
-} from '../../core/handGestureUtils.js?v=1.0.7';
+} from '../../core/handGestureUtils.js?v=1.0.13';
 
 const RECENT_FIST_GRACE_SEC = 0.15;
 const CROC_TELEGRAPH_SEC = 0.38;

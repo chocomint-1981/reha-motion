@@ -1,14 +1,14 @@
-import { GAME_CATALOG } from './config/gamesCatalog.js?v=1.0.7';
-import { AudioManager } from './core/audioManager.js?v=1.0.7';
-import { CameraManager } from './core/cameraManager.js?v=1.0.7';
-import { VisionModelManager } from './core/visionModelManager.js?v=1.0.7';
-import { ScreenManager } from './core/screenManager.js?v=1.0.7';
-import { GameEngine } from './core/gameEngine.js?v=1.0.7';
-import { PostureChecker } from './tools/postureChecker.js?v=1.0.7';
-import { BalanceChecker } from './tools/balanceChecker.js?v=1.0.7';
-import { renderMenuView } from './ui/menuView.js?v=1.0.7';
-import { SettingsView } from './ui/settingsView.js?v=1.0.7';
-import { ResultView } from './ui/resultView.js?v=1.0.7';
+import { GAME_CATALOG } from './config/gamesCatalog.js?v=1.0.13';
+import { AudioManager } from './core/audioManager.js?v=1.0.13';
+import { CameraManager } from './core/cameraManager.js?v=1.0.13';
+import { VisionModelManager } from './core/visionModelManager.js?v=1.0.13';
+import { ScreenManager } from './core/screenManager.js?v=1.0.13';
+import { GameEngine } from './core/gameEngine.js?v=1.0.13';
+import { PostureChecker } from './tools/postureChecker.js?v=1.0.13';
+import { BalanceChecker } from './tools/balanceChecker.js?v=1.0.13';
+import { renderMenuView } from './ui/menuView.js?v=1.0.13';
+import { SettingsView } from './ui/settingsView.js?v=1.0.13';
+import { ResultView } from './ui/resultView.js?v=1.0.13';
 
 function bootstrap() {
   const audioManager = new AudioManager();
@@ -114,6 +114,7 @@ function bootstrap() {
   const resultView = new ResultView({
     titleElement: document.getElementById('result-title'),
     gameNameElement: document.getElementById('result-game-name'),
+    scoreLabelElement: document.getElementById('result-score-label'),
     scoreElement: document.getElementById('result-score'),
     countLabelElement: document.getElementById('result-count-label'),
     countElement: document.getElementById('result-count'),
@@ -336,7 +337,9 @@ function bootstrap() {
     cancelButton: document.getElementById('btn-balance-cancel'),
     nextClosedButton: document.getElementById('btn-balance-next-closed'),
     sampleButton: document.getElementById('btn-balance-sample'),
+    resetButton: document.getElementById('btn-balance-reset'),
     saveButton: document.getElementById('btn-balance-save'),
+    respFilterButton: document.getElementById('btn-balance-resp-filter'),
     statusOverlayElement: document.getElementById('balance-status-overlay'),
     statusSpinnerElement: document.getElementById('balance-status-spinner'),
     statusTextElement: document.getElementById('balance-status-text'),
@@ -411,6 +414,14 @@ function bootstrap() {
 
   document.getElementById('balance-age-group').addEventListener('change', (e) => {
     balanceChecker.setAgeGroup(e.target.value);
+  });
+
+  document.getElementById('btn-balance-resp-filter').addEventListener('click', () => {
+    audioManager.unlock();
+    audioManager.playUiTap();
+    const btn = document.getElementById('btn-balance-resp-filter');
+    const next = btn.getAttribute('aria-pressed') !== 'true';
+    balanceChecker.setRespFilter(next);
   });
 
   // ページ離脱時はカメラとAIモデルを確実に解放

@@ -5,6 +5,7 @@ export class ResultView {
   constructor({
     titleElement,
     gameNameElement,
+    scoreLabelElement,
     scoreElement,
     countLabelElement,
     countElement,
@@ -16,6 +17,7 @@ export class ResultView {
   }) {
     this.titleEl = titleElement;
     this.gameNameEl = gameNameElement;
+    this.scoreLabelEl = scoreLabelElement;
     this.scoreEl = scoreElement;
     this.countLabelEl = countLabelElement;
     this.countEl = countElement;
@@ -26,13 +28,19 @@ export class ResultView {
   }
 
   show({ result, gameDef }) {
-    this.titleEl.textContent = result.aborted ? 'ゲームを中断しました' : 'おつかれさまでした！';
+    this.titleEl.textContent = result.aborted
+      ? 'ゲームを中断しました'
+      : result.title || 'おつかれさまでした！';
     this.gameNameEl.textContent = gameDef?.title || '';
 
+    if (this.scoreLabelEl) {
+      this.scoreLabelEl.textContent = result.scoreLabel || '合計スコア';
+    }
     this.scoreEl.innerHTML = '';
-    this.scoreEl.append(document.createTextNode(`${result.score ?? 0}`));
+    const primaryVal = result.scoreDisplay !== undefined ? result.scoreDisplay : (result.score ?? 0);
+    this.scoreEl.append(document.createTextNode(`${primaryVal}`));
     const scoreUnit = document.createElement('small');
-    scoreUnit.textContent = '点';
+    scoreUnit.textContent = result.scoreUnit || '点';
     this.scoreEl.appendChild(scoreUnit);
 
     this.countLabelEl.textContent = result.countLabel || '割った数';
@@ -53,8 +61,12 @@ export class ResultView {
       dot.style.backgroundColor = item.color || '#0f766e';
 
       const text = document.createElement('span');
-      const unit = item.unit || result.countUnit || '個';
-      text.textContent = `${item.label}：${item.count}${unit}`;
+      if (item.value !== undefined) {
+        text.textContent = `${item.label}：${item.value}`;
+      } else {
+        const unit = item.unit || result.countUnit || '個';
+        text.textContent = `${item.label}：${item.count ?? 0}${unit}`;
+      }
 
       pill.append(dot, text);
       this.breakdownEl.appendChild(pill);

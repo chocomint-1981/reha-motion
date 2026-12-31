@@ -1,11 +1,11 @@
-import { BaseGame } from '../../core/baseGame.js?v=1.0.7';
+import { BaseGame } from '../../core/baseGame.js?v=1.0.13';
 import {
   analyzeHand,
   drawRoundRect,
   PINCH_FINGER_LIST,
   PINCH_FINGERS,
   renderHandOverlay
-} from '../../core/handGestureUtils.js?v=1.0.7';
+} from '../../core/handGestureUtils.js?v=1.0.13';
 
 const MATTER_ESM_URL = 'https://cdn.jsdelivr.net/npm/matter-js@0.20.0/+esm';
 let matterPromise = null;
@@ -17,17 +17,17 @@ function loadMatter() {
   return matterPromise;
 }
 
-// 9段階のフルーツ進化テーブル（小さい果物2つが合体 → 1段階大きい果物へ）
+// 9段階のフルーツ進化テーブル（腕の疲れ軽減のため大きめ設計・決着がつきやすいサイズ）
 const FRUITS = [
-  { tier: 0, id: 'cherry', name: 'さくらんぼ', emoji: '🍒', r: 16, points: 0, color: '#dc2626', bg: '#fee2e2' },
-  { tier: 1, id: 'strawberry', name: 'いちご', emoji: '🍓', r: 22, points: 10, color: '#e11d48', bg: '#ffe4e6' },
-  { tier: 2, id: 'grape', name: 'ぶどう', emoji: '🍇', r: 28, points: 20, color: '#7c3aed', bg: '#ede9fe' },
-  { tier: 3, id: 'orange', name: 'みかん', emoji: '🍊', r: 35, points: 40, color: '#f97316', bg: '#ffedd5' },
-  { tier: 4, id: 'apple', name: 'りんご', emoji: '🍎', r: 43, points: 60, color: '#ef4444', bg: '#fecaca' },
-  { tier: 5, id: 'pear', name: 'なし', emoji: '🍐', r: 52, points: 90, color: '#84cc16', bg: '#ecfccb' },
-  { tier: 6, id: 'peach', name: 'もも', emoji: '🍑', r: 62, points: 130, color: '#ec4899', bg: '#fce7f3' },
-  { tier: 7, id: 'melon', name: 'メロン', emoji: '🍈', r: 74, points: 200, color: '#16a34a', bg: '#dcfce7' },
-  { tier: 8, id: 'watermelon', name: 'スイカ', emoji: '🍉', r: 88, points: 500, color: '#15803d', bg: '#bbf7d0' }
+  { tier: 0, id: 'cherry', name: 'さくらんぼ', emoji: '🍒', r: 22, points: 0, color: '#dc2626', bg: '#fee2e2' },
+  { tier: 1, id: 'strawberry', name: 'いちご', emoji: '🍓', r: 29, points: 10, color: '#e11d48', bg: '#ffe4e6' },
+  { tier: 2, id: 'grape', name: 'ぶどう', emoji: '🍇', r: 36, points: 20, color: '#7c3aed', bg: '#ede9fe' },
+  { tier: 3, id: 'orange', name: 'みかん', emoji: '🍊', r: 44, points: 40, color: '#f97316', bg: '#ffedd5' },
+  { tier: 4, id: 'apple', name: 'りんご', emoji: '🍎', r: 53, points: 60, color: '#ef4444', bg: '#fecaca' },
+  { tier: 5, id: 'pear', name: 'なし', emoji: '🍐', r: 63, points: 90, color: '#84cc16', bg: '#ecfccb' },
+  { tier: 6, id: 'peach', name: 'もも', emoji: '🍑', r: 74, points: 130, color: '#ec4899', bg: '#fce7f3' },
+  { tier: 7, id: 'melon', name: 'メロン', emoji: '🍈', r: 86, points: 200, color: '#16a34a', bg: '#dcfce7' },
+  { tier: 8, id: 'watermelon', name: 'スイカ', emoji: '🍉', r: 100, points: 500, color: '#15803d', bg: '#bbf7d0' }
 ];
 
 const WATERMELON_TIER = 8;
@@ -35,11 +35,23 @@ const DOUBLE_WATERMELON_BONUS = 1000;
 const FINGER_BONUS_POINTS = 10;
 
 const DROP_WEIGHTS = [
-  { tier: 0, weight: 0.36 },
+  { tier: 0, weight: 0.26 },
   { tier: 1, weight: 0.3 },
-  { tier: 2, weight: 0.22 },
-  { tier: 3, weight: 0.12 }
+  { tier: 2, weight: 0.26 },
+  { tier: 3, weight: 0.18 }
 ];
+
+const MODE_LABELS = {
+  endless: '無限モード',
+  suika_race: 'スイカができるまで',
+  time_150: '150秒タイムアタック'
+};
+
+const MODE_BADGES = {
+  endless: '♾️ 無限モード',
+  suika_race: '⏱️ スイカ達成タイム',
+  time_150: '⚡ 150秒アタック'
+};
 
 const FIXED_DT = 1 / 60;
 const DROP_COOLDOWN_SEC = 0.55;
@@ -87,7 +99,8 @@ export class SuikaMergeGame extends BaseGame {
     this.physicsAccum = 0;
     this.lastViewport = { width: 1024, height: 768, topHudHeight: 84 };
 
-    this.state = 'playing'; // 'playing' | 'gameover'
+    this.state = 'playing'; // 'playing' | 'cleared' | 'gameover'
+    this.clearTimeSec = null;
     this.gameOverTimer = 0;
     this.gameOverNotified = false;
 
@@ -127,6 +140,10 @@ export class SuikaMergeGame extends BaseGame {
     return 'hand';
   }
 
+  getDuration() {
+    return this.settings.suikaMode === 'time_150' ? 150 : 0;
+  }
+
   init(viewport) {
     this.destroyed = false;
     this.matterError = null;
@@ -135,6 +152,7 @@ export class SuikaMergeGame extends BaseGame {
     this.elapsed = 0;
     this.physicsAccum = 0;
     this.state = 'playing';
+    this.clearTimeSec = null;
     this.gameOverTimer = 0;
     this.gameOverNotified = false;
 
@@ -288,12 +306,12 @@ export class SuikaMergeGame extends BaseGame {
     const isWide = (this.settings.boxSize || 'wide') !== 'normal';
 
     const boxW = isWide
-      ? Math.min(392, Math.max(316, W * 0.35))
-      : Math.min(340, Math.max(276, W * 0.3));
-    const boxH = Math.min(460, Math.max(320, H - topHudHeight - 156));
+      ? Math.min(365, Math.max(300, W * 0.33))
+      : Math.min(320, Math.max(268, W * 0.285));
+    const boxH = Math.min(410, Math.max(300, H - topHudHeight - 170));
     const boxBottom = H - 36;
     const boxTop = boxBottom - boxH;
-    const railY = Math.max(topHudHeight + 52, boxTop - 44);
+    const railY = Math.max(topHudHeight + 52, boxTop - 48);
     const overflowY = boxTop + 18;
 
     let boxCx = W * 0.5;
@@ -519,13 +537,28 @@ export class SuikaMergeGame extends BaseGame {
         this.audioManager.playWatermelonBonus();
         this._spawnMergeBurst(nextX, nextY, nextDef.color, 34, true);
         this._addMergeRing(nextX, nextY, nextDef.r + 56, '#fde047');
-        this._addFloatingText(nextX, nextY - 30, `🍉 +${pts}!`, 'スイカ完成ボーナス！', true, '#fde047');
-        this.onScorePopup({
-          text: '🍉 スイカ完成！',
-          subText: `+${nextDef.points}点ボーナス！`,
-          isGold: true,
-          color: '#16a34a'
-        });
+
+        if (this.settings.suikaMode === 'suika_race' && this.state === 'playing') {
+          this.clearTimeSec = this.elapsed;
+          this.state = 'cleared';
+          this.gameOverTimer = 0;
+          this.currentFruit = null;
+          this._addFloatingText(nextX, nextY - 30, '🍉 スイカ完成！', `${this.clearTimeSec.toFixed(1)}秒クリア！`, true, '#fde047');
+          this.onScorePopup({
+            text: '🍉 スイカ完成！',
+            subText: `クリアタイム ${this.clearTimeSec.toFixed(1)}秒！`,
+            isGold: true,
+            color: '#16a34a'
+          });
+        } else {
+          this._addFloatingText(nextX, nextY - 30, `🍉 +${pts}!`, 'スイカ完成ボーナス！', true, '#fde047');
+          this.onScorePopup({
+            text: '🍉 スイカ完成！',
+            subText: `+${nextDef.points}点ボーナス！`,
+            isGold: true,
+            color: '#16a34a'
+          });
+        }
       } else {
         this.audioManager.playFruitMerge(nextTier, this.chainCount);
         this._spawnMergeBurst(nextX, nextY, nextDef.color, 12 + nextTier * 2, false);
@@ -752,6 +785,15 @@ export class SuikaMergeGame extends BaseGame {
     }
 
     this._updateEffects(safeDt);
+
+    if (this.state === 'cleared') {
+      this.gameOverTimer += safeDt;
+      if (this.gameOverTimer >= 1.25 && !this.gameOverNotified) {
+        this.gameOverNotified = true;
+        this.onGameOver({ playFanfare: false });
+      }
+      return;
+    }
 
     if (this.state === 'gameover') {
       this.gameOverTimer += safeDt;
@@ -1105,6 +1147,13 @@ export class SuikaMergeGame extends BaseGame {
     ctx.textBaseline = 'middle';
     ctx.fillText('つぎの果物', x + 14, y + 20);
 
+    const modeKey = this.settings.suikaMode || 'endless';
+    ctx.textAlign = 'right';
+    ctx.fillStyle = '#fde68a';
+    ctx.font = '800 11px "Hiragino Sans", "Yu Gothic UI", sans-serif';
+    ctx.fillText(MODE_BADGES[modeKey] || MODE_BADGES.endless, x + w - 12, y + 20);
+    ctx.textAlign = 'left';
+
     const previewR = Math.min(28, nextDef.r * 0.85 + 6);
     this._renderFruitCircle(ctx, x + 48, y + 60, this.nextTier, 0, previewR / nextDef.r);
 
@@ -1300,15 +1349,48 @@ export class SuikaMergeGame extends BaseGame {
   }
 
   getResult(aborted = false) {
+    const modeKey = this.settings.suikaMode || 'endless';
+    const modeLabel = MODE_LABELS[modeKey] || MODE_LABELS.endless;
     const bestFruit = FRUITS[this.maxTierReached] || FRUITS[0];
+
+    if (modeKey === 'suika_race' && this.clearTimeSec !== null) {
+      const raceBreakdown = [
+        { label: 'モード', value: modeLabel, color: '#16a34a' },
+        { label: '獲得スコア', value: `${this.score}点`, color: '#f59e0b' },
+        { label: '落とした果物', value: `${this.dropCount}個`, color: '#0ea5e9' },
+        { label: '最大れんさ', value: `${this.maxChain}れんさ`, color: '#ec4899' }
+      ];
+      if (this.settings.pinchFinger === 'random') {
+        raceBreakdown.push({ label: '指指定ボーナス', value: `${this.fingerBonusCount}回`, color: '#8b5cf6' });
+      }
+      return {
+        title: '🍉 スイカ完成おめでとう！',
+        scoreLabel: 'クリアタイム',
+        scoreDisplay: this.clearTimeSec.toFixed(1),
+        scoreUnit: '秒',
+        score: this.score,
+        count: this.mergeCount,
+        countLabel: '合体させた回数',
+        countUnit: '回',
+        breakdown: raceBreakdown,
+        aborted
+      };
+    }
+
+    const suikaText =
+      modeKey === 'suika_race' && this.clearTimeSec === null
+        ? '未達成'
+        : `${this.watermelonCount}個`;
     const breakdown = [
-      { label: '最大フルーツ', value: `${bestFruit.emoji} ${bestFruit.name}` },
-      { label: 'スイカ完成', value: `${this.watermelonCount}個` },
-      { label: '落とした果物', value: `${this.dropCount}個` },
-      { label: '最大れんさ', value: `${this.maxChain}れんさ` }
+      { label: 'モード', value: modeLabel, color: '#0f766e' },
+      { label: '最大フルーツ', value: `${bestFruit.emoji} ${bestFruit.name}`, color: bestFruit.color },
+      { label: 'スイカ完成', value: suikaText, color: '#16a34a' },
+      { label: '経過時間', value: `${this.elapsed.toFixed(1)}秒`, color: '#6366f1' },
+      { label: '落とした果物', value: `${this.dropCount}個`, color: '#0ea5e9' },
+      { label: '最大れんさ', value: `${this.maxChain}れんさ`, color: '#ec4899' }
     ];
     if (this.settings.pinchFinger === 'random') {
-      breakdown.push({ label: '指指定ボーナス', value: `${this.fingerBonusCount}回` });
+      breakdown.push({ label: '指指定ボーナス', value: `${this.fingerBonusCount}回`, color: '#8b5cf6' });
     }
     return {
       score: this.score,

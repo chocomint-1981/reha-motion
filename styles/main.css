@@ -1772,12 +1772,42 @@ input:focus-visible + .debug-toggle-track {
   flex-shrink: 0;
 }
 
+.balance-history-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 2px;
+}
+
 .balance-history-title {
   display: block;
   font-size: 0.76rem;
   font-weight: 900;
   color: #0369a1;
-  margin-bottom: 2px;
+}
+
+.balance-history-clear {
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1.5px solid #cbd5e1;
+  background-color: #ffffff;
+  color: #475569;
+  font-size: 0.7rem;
+  font-weight: 800;
+  white-space: nowrap;
+}
+
+.balance-history-clear:hover {
+  background-color: #fee2e2;
+  border-color: #ef4444;
+  color: #b91c1c;
+}
+
+.balance-resp-btn.is-active {
+  background-color: var(--primary-soft);
+  border-color: var(--primary);
+  color: var(--primary-dark);
 }
 
 .balance-history-text {

@@ -1,5 +1,33 @@
-import { BaseGame } from '../../core/baseGame.js?v=1.0.7';
-import { drawRoundRect } from '../../core/handGestureUtils.js?v=1.0.7';
+import { BaseGame } from '../../core/baseGame.js?v=1.0.13';
+import { drawRoundRect } from '../../core/handGestureUtils.js?v=1.0.13';
+import { LANDMARKS as POSE_LM } from '../../core/poseDetector.js?v=1.0.13';
+
+const CRAFT_CONFIG = {
+  glider: {
+    id: 'glider',
+    label: 'グライダー',
+    icon: '✈️',
+    rangeXMul: 1.0,
+    rangeYMul: 1.0,
+    flapFlight: false
+  },
+  paper: {
+    id: 'paper',
+    label: '紙ひこうき',
+    icon: '📄',
+    rangeXMul: 1.3,
+    rangeYMul: 1.0,
+    flapFlight: false
+  },
+  bird: {
+    id: 'bird',
+    label: 'あおどり',
+    icon: '🐦',
+    rangeXMul: 1.0,
+    rangeYMul: 1.0,
+    flapFlight: true
+  }
+};
 
 const COURSE_CONFIG = {
   short: {
@@ -57,8 +85,9 @@ function median(values) {
 
 /**
  * Game 2: 大空フライト（体幹の前後左右・3D自然風景・リング加速）
- * - 鼻と両肩中点の合成位置の左右移動 → 左右旋回＆バンク
- * - 鼻と両肩中点の上下移動（上がる／下がる）→ 上昇／下降（小さな動きでOK）
+ * - グライダー：やさしい（小さな動きで安定飛行）
+ * - 紙ひこうき：しっかり（左右1.3倍・前後1.0倍の重心移動）
+ * - あおどり：羽ばたき（左右は体幹、上昇は両腕パタパタでフワッと上昇）
  * - 短いコース／長いコース（障害物多め）をゴールまで飛ぶ完走制
  */
 export class SkyFlightGame extends BaseGame {
@@ -69,6 +98,27 @@ export class SkyFlightGame extends BaseGame {
     this.distance = 0;
     this.speed = 23;
     this.course = COURSE_CONFIG.short;
+    this.craftCfg = CRAFT_CONFIG.glider;
+
+    this.birdAlt = 0.14;
+    this.prevArmRelY = null;
+    this.smoothedArmVel = 0;
+    this.prevFlapDir = 0;
+    this.flapCooldown = 0;
+    this.flapVisualTimer = 0;
+    this.flapCount = 0;
+    this.debugFlapKeyDown = false;
+    this._listenersAttached = false;
+    this._onKeyDown = (e) => {
+      if (e.code === 'Space') {
+        this.debugFlapKeyDown = true;
+      }
+    };
+    this._onKeyUp = (e) => {
+      if (e.code === 'Space') {
+        this.debugFlapKeyDown = false;
+      }
+    };
 
     this.playerX = 0; // -1..1
     this.playerY = 0.06; // -1..1 (上がプラス)
@@ -115,10 +165,26 @@ export class SkyFlightGame extends BaseGame {
 
   init(viewport) {
     this.course = this.settings.course === 'long' ? COURSE_CONFIG.long : COURSE_CONFIG.short;
+    this.craftCfg = CRAFT_CONFIG[this.settings.craft] || CRAFT_CONFIG.glider;
     this.elapsed = 0;
     this.flightTime = 0;
     this.distance = 0;
     this.speed = this.course.baseSpeed;
+
+    this.birdAlt = 0.14;
+    this.prevArmRelY = null;
+    this.smoothedArmVel = 0;
+    this.prevFlapDir = 0;
+    this.flapCooldown = 0;
+    this.flapVisualTimer = 0;
+    this.flapCount = 0;
+    this.debugFlapKeyDown = false;
+
+    if (!this._listenersAttached) {
+      window.addEventListener('keydown', this._onKeyDown);
+      window.addEventListener('keyup', this._onKeyUp);
+      this._listenersAttached = true;
+    }
 
     this.playerX = 0;
     this.playerY = 0.06;
@@ -302,9 +368,61 @@ export class SkyFlightGame extends BaseGame {
     }
   }
 
+  _getArmRelativeHeight(inputState) {
+    const lm = inputState?.poseLandmarks;
+    if (!lm) return null;
+    const body = inputState?.body;
+    let shoulderY = body?.shoulderMid?.y ?? null;
+    if (shoulderY === null) {
+      const ls = lm[POSE_LM.LEFT_SHOULDER];
+      const rs = lm[POSE_LM.RIGHT_SHOULDER];
+      if (ls && rs && (ls.visibility ?? 1) >= 0.35 && (rs.visibility ?? 1) >= 0.35) {
+        shoulderY = (ls.y + rs.y) * 0.5;
+      }
+    }
+    if (shoulderY === null) return null;
+
+    const pickAvgY = (idxA, idxB) => {
+      const a = lm[idxA];
+      const b = lm[idxB];
+      const vals = [];
+      if (a && (a.visibility ?? 1) >= 0.35) vals.push(a.y);
+      if (b && (b.visibility ?? 1) >= 0.35) vals.push(b.y);
+      if (vals.length === 0) return null;
+      return vals.reduce((s, v) => s + v, 0) / vals.length;
+    };
+
+    const wristY = pickAvgY(POSE_LM.LEFT_WRIST, POSE_LM.RIGHT_WRIST);
+    const elbowY = pickAvgY(POSE_LM.LEFT_ELBOW, POSE_LM.RIGHT_ELBOW);
+    let weightedArmY = null;
+    if (wristY !== null && elbowY !== null) {
+      weightedArmY = wristY * 0.65 + elbowY * 0.35;
+    } else if (wristY !== null) {
+      weightedArmY = wristY;
+    } else if (elbowY !== null) {
+      weightedArmY = elbowY;
+    }
+    if (weightedArmY === null) return null;
+
+    // 腕が上に上がるほどプラス値
+    return (shoulderY - weightedArmY) / Math.max(80, this.neutralSpan);
+  }
+
   getCountdownHint(isDebugMouse) {
     if (isDebugMouse) {
+      if (this.craftCfg.flapFlight) {
+        return 'マウス左右で旋回、クリック長押し／Spaceで羽ばたき上昇！';
+      }
+      if (this.craftCfg.id === 'paper') {
+        return '紙ひこうき：左右は少し大きめ（1.3倍）に動かして飛びましょう！';
+      }
       return 'マウスを上下左右に動かして空を飛びましょう！';
+    }
+    if (this.craftCfg.flapFlight) {
+      return '左右は体を傾けて旋回、両腕をパタパタ上下に振って上昇します！';
+    }
+    if (this.craftCfg.id === 'paper') {
+      return '紙ひこうき：左右へ少し大きく（1.3倍）重心移動して飛びましょう！';
     }
     return '楽に座った姿勢で準備しましょう（体を上下左右に少し動かすだけでOK）';
   }
@@ -366,14 +484,35 @@ export class SkyFlightGame extends BaseGame {
     }
 
     this.flightTime += dt;
+    this.flapCooldown = Math.max(0, this.flapCooldown - dt);
+    this.flapVisualTimer = Math.max(0, this.flapVisualTimer - dt);
     this._ensureNeutral(viewport);
 
-    // 入力更新（小さな動きで反応するやさしい感度）
+    // 入力更新（機種ごとの操作感度・羽ばたきモード対応）
+    const rangeX = Math.max(58, this.neutralSpan * 0.34) * this.craftCfg.rangeXMul;
+    const rangeY = Math.max(36, this.neutralSpan * 0.22) * this.craftCfg.rangeYMul;
+
     if (inputState?.isDebugMouse) {
       const px = inputState.pointer?.x ?? viewport.width * 0.5;
       const py = inputState.pointer?.y ?? viewport.height * 0.5;
-      this.targetX = clamp((px / viewport.width - 0.5) * 2.1, -0.88, 0.88);
-      this.targetY = clamp((0.52 - py / viewport.height) * 2.1, -0.78, 0.82);
+      this.targetX = clamp(((px / viewport.width - 0.5) * 2.1) / this.craftCfg.rangeXMul, -0.88, 0.88);
+      if (this.craftCfg.flapFlight) {
+        const isFlapping = Boolean(inputState.pointer?.isDown || this.debugFlapKeyDown);
+        if (isFlapping) {
+          this.birdAlt += 0.88 * dt;
+          this.flapVisualTimer = 0.25;
+          if (this.flapCooldown <= 0) {
+            this.flapCount += 1;
+            this.flapCooldown = 0.28;
+          }
+        } else {
+          this.birdAlt -= 0.28 * dt;
+        }
+        this.birdAlt = clamp(this.birdAlt, -0.78, 0.84);
+        this.targetY = this.birdAlt;
+      } else {
+        this.targetY = clamp(((0.52 - py / viewport.height) * 2.1) / this.craftCfg.rangeYMul, -0.78, 0.82);
+      }
       this.lastNormInput = { x: this.targetX, y: this.targetY, detected: true };
     } else {
       const tracked = this._getTrackedBodyPoint(inputState);
@@ -385,14 +524,53 @@ export class SkyFlightGame extends BaseGame {
             this.neutralSpan = clamp(tracked.span, 90, viewport.width * 0.5);
           }
         }
-        const rangeX = Math.max(58, this.neutralSpan * 0.34);
-        const rangeY = Math.max(36, this.neutralSpan * 0.22);
         const nx = (tracked.x - this.neutralX) / rangeX;
-        const ny = (this.neutralY - tracked.y) / rangeY; // 上に上がるとプラス（上昇）
         this.targetX = clamp(nx, -0.88, 0.88);
-        this.targetY = clamp(ny, -0.78, 0.84);
+
+        if (this.craftCfg.flapFlight) {
+          const armRelY = this._getArmRelativeHeight(inputState);
+          let gravity = -0.28;
+          if (armRelY !== null) {
+            if (armRelY > 0.22) {
+              gravity = -0.1; // 腕を高めに保つとゆっくり滑空
+            }
+            if (this.prevArmRelY !== null) {
+              const rawVel = (armRelY - this.prevArmRelY) / Math.max(0.016, dt);
+              this.smoothedArmVel += (rawVel - this.smoothedArmVel) * Math.min(1, dt * 14);
+              const absVel = Math.abs(this.smoothedArmVel);
+              if (absVel > 0.38) {
+                const climb = clamp(absVel * 0.56, 0.28, 1.05);
+                this.birdAlt += climb * dt;
+                this.flapVisualTimer = 0.28;
+                const dir = this.smoothedArmVel > 0 ? 1 : -1;
+                if (dir !== this.prevFlapDir && this.flapCooldown <= 0) {
+                  this.prevFlapDir = dir;
+                  this.flapCount += 1;
+                  this.flapCooldown = 0.22;
+                  const planePos = this._getPlaneScreenPos(viewport);
+                  this._spawnParticles(
+                    planePos.sx,
+                    planePos.sy + 12,
+                    ['#e0f2fe', '#7dd3fc', '#ffffff'],
+                    5,
+                    60
+                  );
+                }
+              }
+            }
+            this.prevArmRelY = armRelY;
+          } else {
+            this.prevArmRelY = null;
+          }
+          this.birdAlt = clamp(this.birdAlt + gravity * dt, -0.78, 0.84);
+          this.targetY = this.birdAlt;
+        } else {
+          const ny = (this.neutralY - tracked.y) / rangeY; // 上に上がるとプラス（上昇）
+          this.targetY = clamp(ny, -0.78, 0.84);
+        }
         this.lastNormInput = { x: this.targetX, y: this.targetY, detected: true };
       } else {
+        this.prevArmRelY = null;
         this.lastNormInput.detected = false;
       }
     }
@@ -945,8 +1123,11 @@ export class SkyFlightGame extends BaseGame {
       ctx.fill();
       ctx.stroke();
     } else if (craft === 'bird') {
-      // あおどり（羽ばたき）
-      const flap = Math.sin(this.elapsed * (this.boostTimer > 0 ? 15 : 8)) * 18;
+      // あおどり（羽ばたき中は力強く上下、滑空時はゆったり翼を広げる）
+      const isFlapActive = this.flapVisualTimer > 0 || this.boostTimer > 0;
+      const flap = isFlapActive
+        ? Math.sin(this.elapsed * (this.boostTimer > 0 ? 18 : 16)) * 26
+        : Math.sin(this.elapsed * 3.8) * 5;
       ctx.fillStyle = '#0284c7';
       ctx.strokeStyle = '#e0f2fe';
       ctx.lineWidth = 3;
@@ -1051,7 +1232,7 @@ export class SkyFlightGame extends BaseGame {
     ctx.font = '20px "Apple Color Emoji", "Segoe UI Emoji", sans-serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText('✈️', barX + barW * prog, barY + 11);
+    ctx.fillText(this.craftCfg.icon || '✈️', barX + barW * prog, barY + 11);
 
     // ゴール旗
     ctx.fillText('🏁', barX + barW + 4, barY + 11);
@@ -1059,11 +1240,16 @@ export class SkyFlightGame extends BaseGame {
     // サブ表示（スピード状態）
     ctx.font = '800 13px "Hiragino Sans", "Yu Gothic UI", sans-serif';
     ctx.fillStyle = this.boostTimer > 0 ? '#fde047' : this.slowTimer > 0 ? '#fca5a5' : '#e2e8f0';
+    const basePrompt = this.craftCfg.flapFlight
+      ? `両腕パタパタで上昇！（羽ばたき ${this.flapCount}回）`
+      : this.craftCfg.id === 'paper'
+        ? '左右にしっかり重心移動してリングへ！'
+        : '高度・左右を合わせてリングへ！';
     const statusText = this.boostTimer > 0
       ? `⚡ スピードアップ中！ ${Math.round(this.speed * 4)}km/h`
       : this.slowTimer > 0
         ? '減速中…体勢を立て直そう'
-        : `高度・左右を合わせてリングへ！ (${Math.round(this.speed * 4)}km/h)`;
+        : `${basePrompt} (${Math.round(this.speed * 4)}km/h)`;
     ctx.fillText(statusText, W * 0.5, barY + 28);
 
     ctx.restore();
@@ -1200,23 +1386,33 @@ export class SkyFlightGame extends BaseGame {
   }
 
   getResult(aborted = false) {
+    const breakdown = [
+      { label: '機体', value: `${this.craftCfg.icon} ${this.craftCfg.label}`, color: '#38bdf8' },
+      { label: 'クリアタイム', count: this.flightTime.toFixed(1), unit: '秒', color: '#0f766e' },
+      { label: '青リング（+20点）', count: this.blueRingCount, unit: '個', color: '#0284c7' },
+      { label: '金リング（+50点）', count: this.goldRingCount, unit: '個', color: '#f59e0b' },
+      { label: '障害物接触（−10点）', count: this.obstacleHitCount, unit: '回', color: '#dc2626' },
+      { label: '完走ボーナス', count: this.clearBonus, unit: '点', color: '#10b981' }
+    ];
+    if (this.craftCfg.flapFlight) {
+      breakdown.push({ label: '羽ばたき回数', count: this.flapCount, unit: '回', color: '#0ea5e9' });
+    }
     return {
       score: this.score,
       count: this.blueRingCount + this.goldRingCount,
       countLabel: 'くぐったリング',
       countUnit: '個',
       aborted,
-      breakdown: [
-        { label: 'クリアタイム', count: this.flightTime.toFixed(1), unit: '秒', color: '#0f766e' },
-        { label: '青リング（+20点）', count: this.blueRingCount, unit: '個', color: '#0284c7' },
-        { label: '金リング（+50点）', count: this.goldRingCount, unit: '個', color: '#f59e0b' },
-        { label: '障害物接触（−10点）', count: this.obstacleHitCount, unit: '回', color: '#dc2626' },
-        { label: '完走ボーナス', count: this.clearBonus, unit: '点', color: '#10b981' }
-      ]
+      breakdown
     };
   }
 
   destroy() {
+    if (this._listenersAttached) {
+      window.removeEventListener('keydown', this._onKeyDown);
+      window.removeEventListener('keyup', this._onKeyUp);
+      this._listenersAttached = false;
+    }
     this.particles = [];
     this.floatingTexts = [];
     this.contrail = [];

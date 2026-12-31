@@ -1,12 +1,12 @@
-import { BaseGame } from '../../core/baseGame.js?v=1.0.7';
+import { BaseGame } from '../../core/baseGame.js?v=1.0.13';
 import {
   analyzeHand,
   drawRoundRect,
   PINCH_FINGER_LIST,
   PINCH_FINGERS,
   renderHandOverlay
-} from '../../core/handGestureUtils.js?v=1.0.7';
-import { HAND_LANDMARKS as LM } from '../../core/handDetector.js?v=1.0.7';
+} from '../../core/handGestureUtils.js?v=1.0.13';
+import { HAND_LANDMARKS as LM } from '../../core/handDetector.js?v=1.0.13';
 
 const MATTER_ESM_URL = 'https://cdn.jsdelivr.net/npm/matter-js@0.20.0/+esm';
 let matterPromise = null;
@@ -19,41 +19,50 @@ function loadMatter() {
 }
 
 // すべて凸多角形のみで定義（poly-decomp 不要・見た目と物理判定を一致）
+// 大きさ＋中身に応じた密度（density）で「重さ（質量）」を表現
 const LARGE_ITEMS = [
-  { id: 'bread', name: 'パン', emoji: '🍞', size: 'large', shape: 'rect', width: 98, height: 48, radius: 0, points: 10, softBonus: 5, color: '#d97706', bg: '#fef3c7', density: 0.0014 },
-  { id: 'onigiri', name: 'おにぎり', emoji: '🍙', size: 'large', shape: 'triangle', width: 92, height: 64, radius: 0, points: 10, softBonus: 5, color: '#334155', bg: '#f1f5f9', density: 0.0016 },
-  { id: 'pudding', name: 'プリン', emoji: '🍮', size: 'large', shape: 'trapezoid', width: 88, height: 52, slope: 0.24, radius: 0, points: 10, softBonus: 5, color: '#ca8a04', bg: '#fef9c3', density: 0.0015 },
-  { id: 'apple', name: 'リンゴ', emoji: '🍎', size: 'large', shape: 'poly', sides: 8, width: 72, height: 72, radius: 34, points: 10, softBonus: 5, color: '#ef4444', bg: '#fee2e2', density: 0.0015 },
-  { id: 'orange', name: 'ミカン', emoji: '🍊', size: 'large', shape: 'poly', sides: 8, width: 68, height: 68, radius: 32, points: 10, softBonus: 5, color: '#f97316', bg: '#ffedd5', density: 0.0014 },
-  { id: 'banana', name: 'バナナ', emoji: '🍌', size: 'large', shape: 'rect', width: 108, height: 34, radius: 0, points: 10, softBonus: 5, color: '#eab308', bg: '#fef9c3', density: 0.0012 }
+  { id: 'bread', name: 'パン', emoji: '🍞', size: 'large', shape: 'rect', width: 98, height: 48, radius: 0, points: 10, softBonus: 5, color: '#d97706', bg: '#fef3c7', density: 0.0012, weightLabel: '中' },
+  { id: 'onigiri', name: 'おにぎり', emoji: '🍙', size: 'large', shape: 'triangle', width: 92, height: 64, radius: 0, points: 10, softBonus: 5, color: '#334155', bg: '#f1f5f9', density: 0.0032, weightLabel: '重' },
+  { id: 'pudding', name: 'プリン', emoji: '🍮', size: 'large', shape: 'trapezoid', width: 88, height: 52, slope: 0.24, radius: 0, points: 10, softBonus: 5, color: '#ca8a04', bg: '#fef9c3', density: 0.0018, weightLabel: '重' },
+  { id: 'apple', name: 'リンゴ', emoji: '🍎', size: 'large', shape: 'poly', sides: 8, width: 72, height: 72, radius: 34, points: 10, softBonus: 5, color: '#ef4444', bg: '#fee2e2', density: 0.0029, weightLabel: '重' },
+  { id: 'orange', name: 'ミカン', emoji: '🍊', size: 'large', shape: 'poly', sides: 8, width: 68, height: 68, radius: 32, points: 10, softBonus: 5, color: '#f97316', bg: '#ffedd5', density: 0.0026, weightLabel: '重' },
+  { id: 'banana', name: 'バナナ', emoji: '🍌', size: 'large', shape: 'rect', width: 108, height: 34, radius: 0, points: 10, softBonus: 5, color: '#eab308', bg: '#fef9c3', density: 0.0015, weightLabel: '中' }
 ];
 
 const SMALL_ITEMS = [
-  { id: 'strawberry', name: 'いちご', emoji: '🍓', size: 'small', shape: 'triangle', width: 54, height: 48, radius: 0, points: 30, softBonus: 10, color: '#e11d48', bg: '#ffe4e6', density: 0.0013 },
-  { id: 'tomato', name: 'ミニトマト', emoji: '🍅', size: 'small', shape: 'poly', sides: 10, width: 46, height: 46, radius: 22, points: 30, softBonus: 10, color: '#dc2626', bg: '#fee2e2', density: 0.0014 },
-  { id: 'edamame', name: '枝豆', emoji: '🫛', size: 'small', shape: 'rect', width: 76, height: 26, radius: 0, points: 30, softBonus: 10, color: '#16a34a', bg: '#dcfce7', density: 0.0012 },
-  { id: 'beans', name: 'お豆', emoji: '🫘', size: 'small', shape: 'poly', sides: 8, width: 44, height: 44, radius: 20, points: 30, softBonus: 10, color: '#92400e', bg: '#fef3c7', density: 0.0012 },
-  { id: 'cheese', name: 'チーズ', emoji: '🧀', size: 'small', shape: 'trapezoid', width: 62, height: 42, slope: 0.42, radius: 0, points: 30, softBonus: 10, color: '#eab308', bg: '#fef9c3', density: 0.0013 }
+  { id: 'strawberry', name: 'いちご', emoji: '🍓', size: 'small', shape: 'triangle', width: 54, height: 48, radius: 0, points: 30, softBonus: 10, color: '#e11d48', bg: '#ffe4e6', density: 0.0013, weightLabel: '軽' },
+  { id: 'tomato', name: 'ミニトマト', emoji: '🍅', size: 'small', shape: 'poly', sides: 10, width: 46, height: 46, radius: 22, points: 30, softBonus: 10, color: '#dc2626', bg: '#fee2e2', density: 0.0011, weightLabel: '軽' },
+  { id: 'edamame', name: '枝豆', emoji: '🫛', size: 'small', shape: 'rect', width: 76, height: 26, radius: 0, points: 30, softBonus: 10, color: '#16a34a', bg: '#dcfce7', density: 0.00075, weightLabel: '軽' },
+  { id: 'beans', name: 'お豆', emoji: '🫘', size: 'small', shape: 'poly', sides: 8, width: 44, height: 44, radius: 20, points: 30, softBonus: 10, color: '#92400e', bg: '#fef3c7', density: 0.00095, weightLabel: '軽' },
+  { id: 'cheese', name: 'チーズ', emoji: '🧀', size: 'small', shape: 'trapezoid', width: 62, height: 42, slope: 0.42, radius: 0, points: 30, softBonus: 10, color: '#eab308', bg: '#fef9c3', density: 0.0011, weightLabel: '軽' }
 ];
 
 const STABILITY_PRESETS = {
   easy: {
-    friction: 0.92,
-    frictionStatic: 1.5,
-    restitution: 0.06,
-    frictionAir: 0.032,
+    friction: 0.99,
+    frictionStatic: 6.5,
+    restitution: 0.03,
+    frictionAir: 0.035,
+    slop: 0.018,
     angularDamp: 0.92,
+    slopeGripMu: 0.72, // 約36°の傾斜まで静止摩擦で踏ん張る
+    heavyLoadRatio: 2.2, // 上の食材が2.2倍超で重いと滑りやすくなる
+    gripDamp: 0.65,
     softHeight: 68,
     highBounceHeight: 165,
     grabRadiusBonus: 48,
     plateWidthFactor: 0.27
   },
   normal: {
-    friction: 0.62,
-    frictionStatic: 0.9,
-    restitution: 0.2,
-    frictionAir: 0.015,
+    friction: 0.92,
+    frictionStatic: 4.0,
+    restitution: 0.12,
+    frictionAir: 0.018,
+    slop: 0.025,
     angularDamp: 0.97,
+    slopeGripMu: 0.52, // 約27°の傾斜まで静止摩擦で踏ん張る
+    heavyLoadRatio: 1.7,
+    gripDamp: 0.48,
     softHeight: 46,
     highBounceHeight: 125,
     grabRadiusBonus: 36,
@@ -229,22 +238,26 @@ export class PlateTowerGame extends BaseGame {
       if (this.destroyed) return;
       this.Matter = Matter;
       this.engine = Matter.Engine.create({
-        positionIterations: 10,
-        velocityIterations: 8
+        positionIterations: 12,
+        velocityIterations: 10
       });
       this.engine.gravity.y = 1.55;
       this.world = this.engine.world;
 
       const layout = this._getLayout(viewport);
-      const preset = this._getPreset();
       this.plateBody = Matter.Bodies.rectangle(0, layout.plateH * 0.5, layout.plateW, layout.plateH, {
         isStatic: true,
-        friction: Math.max(0.85, preset.friction),
-        frictionStatic: 1.8,
-        restitution: 0.04,
+        friction: 1.0,
+        frictionStatic: 8.0,
+        restitution: 0.02,
+        slop: 0.015,
         label: 'plate'
       });
       Matter.Composite.add(this.world, this.plateBody);
+
+      Matter.Events.on(this.engine, 'collisionActive', (event) => {
+        this._applyContactSlopeFriction(event);
+      });
 
       Matter.Events.on(this.engine, 'collisionStart', (event) => {
         if (!this.settlingBody) return;
@@ -402,6 +415,7 @@ export class PlateTowerGame extends BaseGame {
       frictionStatic: preset.frictionStatic,
       restitution: preset.restitution,
       frictionAir: preset.frictionAir,
+      slop: preset.slop,
       density: item.density || 0.0014,
       chamfer: { radius: item.size === 'small' ? 4 : 6 }
     };
@@ -420,6 +434,67 @@ export class PlateTowerGame extends BaseGame {
 
     body.plugin = { meta: item };
     return body;
+  }
+
+  /**
+   * 接触法線ベクトル・傾斜角・上下質量比から静止摩擦の踏ん張り判定を行う
+   * - 小さな傾斜・近い重さ同士は接線方向速度を減衰させてズレにくくする
+   * - 明らかに重い食材が上（massRatio > heavyLoadRatio）の場合は実効摩擦を下げ、滑りやすくする
+   */
+  _applyContactSlopeFriction(event) {
+    if (!this.Matter || this.state === 'collapsing') return;
+    const preset = this._getPreset();
+    for (const pair of event.pairs) {
+      const a = pair.bodyA;
+      const b = pair.bodyB;
+      if (!a || !b || (a.isStatic && b.isStatic)) continue;
+
+      let upper;
+      let lower;
+      if (a.isStatic) {
+        upper = b;
+        lower = a;
+      } else if (b.isStatic) {
+        upper = a;
+        lower = b;
+      } else if (a.position.y <= b.position.y) {
+        upper = a;
+        lower = b;
+      } else {
+        upper = b;
+        lower = a;
+      }
+      if (upper.isStatic) continue;
+
+      const normal = pair.collision?.normal;
+      if (!normal) continue;
+      const nx = normal.x;
+      const ny = normal.y;
+      const tanSlope = Math.abs(nx) / Math.max(0.08, Math.abs(ny));
+      const tx = -ny;
+      const ty = nx;
+
+      const massRatio = lower.isStatic ? 1 : upper.mass / Math.max(0.5, lower.mass);
+      const effectiveMu =
+        massRatio > preset.heavyLoadRatio
+          ? preset.slopeGripMu / (1 + (massRatio - preset.heavyLoadRatio) * 0.45)
+          : preset.slopeGripMu;
+
+      const relVx = upper.velocity.x - (lower.isStatic ? 0 : lower.velocity.x);
+      const relVy = upper.velocity.y - (lower.isStatic ? 0 : lower.velocity.y);
+      const vTan = relVx * tx + relVy * ty;
+
+      if (tanSlope <= effectiveMu && Math.abs(vTan) < 2.2) {
+        const damp = vTan * preset.gripDamp;
+        this.Matter.Body.setVelocity(upper, {
+          x: upper.velocity.x - tx * damp,
+          y: upper.velocity.y - ty * damp
+        });
+        if (Math.abs(upper.angularVelocity) < 0.08) {
+          this.Matter.Body.setAngularVelocity(upper, upper.angularVelocity * 0.86);
+        }
+      }
+    }
   }
 
   _getHandTiltAngle(hand) {
@@ -1065,9 +1140,10 @@ export class PlateTowerGame extends BaseGame {
 
     if (item) {
       const isSmall = item.size === 'small';
-      let actionLabel = isSmall ? 'つまもう！' : 'グーでつかむ';
+      const weightTxt = item.weightLabel ? `（${item.weightLabel}）` : '';
+      let actionLabel = isSmall ? `つまもう！${weightTxt}` : `グーでつかむ${weightTxt}`;
       if (isSmall && item.requiredFinger && item.requiredFinger !== 'any') {
-        actionLabel = `${PINCH_FINGERS[item.requiredFinger].label}でつまむ`;
+        actionLabel = `${PINCH_FINGERS[item.requiredFinger].label}でつまむ${weightTxt}`;
       }
       ctx.font = '800 14px "Hiragino Sans", "Yu Gothic UI", sans-serif';
       const lw = ctx.measureText(actionLabel).width + 20;
