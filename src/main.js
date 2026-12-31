@@ -1,12 +1,13 @@
-import { GAME_CATALOG } from './config/gamesCatalog.js?v=0.4.0';
-import { AudioManager } from './core/audioManager.js?v=0.4.0';
-import { CameraManager } from './core/cameraManager.js?v=0.4.0';
-import { VisionModelManager } from './core/visionModelManager.js?v=0.4.0';
-import { ScreenManager } from './core/screenManager.js?v=0.4.0';
-import { GameEngine } from './core/gameEngine.js?v=0.4.0';
-import { renderMenuView } from './ui/menuView.js?v=0.4.0';
-import { SettingsView } from './ui/settingsView.js?v=0.4.0';
-import { ResultView } from './ui/resultView.js?v=0.4.0';
+import { GAME_CATALOG } from './config/gamesCatalog.js?v=1.0.0';
+import { AudioManager } from './core/audioManager.js?v=1.0.0';
+import { CameraManager } from './core/cameraManager.js?v=1.0.0';
+import { VisionModelManager } from './core/visionModelManager.js?v=1.0.0';
+import { ScreenManager } from './core/screenManager.js?v=1.0.0';
+import { GameEngine } from './core/gameEngine.js?v=1.0.0';
+import { PostureChecker } from './tools/postureChecker.js?v=1.0.0';
+import { renderMenuView } from './ui/menuView.js?v=1.0.0';
+import { SettingsView } from './ui/settingsView.js?v=1.0.0';
+import { ResultView } from './ui/resultView.js?v=1.0.0';
 
 function bootstrap() {
   const audioManager = new AudioManager();
@@ -88,15 +89,19 @@ function bootstrap() {
     menu: document.getElementById('screen-menu'),
     settings: document.getElementById('screen-settings'),
     play: document.getElementById('screen-play'),
-    result: document.getElementById('screen-result')
+    result: document.getElementById('screen-result'),
+    posture: document.getElementById('screen-posture')
   };
 
   let engine;
+  let postureChecker;
 
   const screenManager = new ScreenManager(screens, {
     onLeave(prevName) {
       if (prevName === 'play') {
         engine.stop({ releaseModel: false });
+      } else if (prevName === 'posture') {
+        postureChecker.stop();
       }
     }
   });
@@ -126,6 +131,7 @@ function bootstrap() {
     videoElement: document.getElementById('camera-video'),
     canvasElement: document.getElementById('game-canvas'),
     hudTimeElement: document.getElementById('hud-time'),
+    hudTimeLabelElement: document.getElementById('hud-time-label'),
     hudScoreElement: document.getElementById('hud-score'),
     hudElement: document.getElementById('play-hud'),
     popupLayerElement: document.getElementById('score-popup-layer'),
@@ -230,8 +236,90 @@ function bootstrap() {
     screenManager.show('settings');
   });
 
+  // 姿勢チェックツール（ゲームとは独立した立位・座位チェック画面）
+  postureChecker = new PostureChecker({
+    videoElement: document.getElementById('camera-video'),
+    canvasElement: document.getElementById('posture-canvas'),
+    metricsListElement: document.getElementById('posture-metrics-list'),
+    adviceElement: document.getElementById('posture-advice'),
+    angleTabsElement: document.getElementById('posture-angle-tabs'),
+    captureButton: document.getElementById('btn-posture-capture'),
+    resumeButton: document.getElementById('btn-posture-resume'),
+    nextSideButton: document.getElementById('btn-posture-next-side'),
+    saveButton: document.getElementById('btn-posture-save'),
+    statusOverlayElement: document.getElementById('posture-status-overlay'),
+    statusSpinnerElement: document.getElementById('posture-status-spinner'),
+    statusTextElement: document.getElementById('posture-status-text'),
+    statusDetailElement: document.getElementById('posture-status-detail'),
+    statusActionsElement: document.getElementById('posture-status-actions'),
+    sampleButton: document.getElementById('btn-posture-sample'),
+    retryButton: document.getElementById('btn-posture-retry'),
+    backButton: document.getElementById('btn-posture-error-back'),
+    onBack: () => {
+      screenManager.show('menu');
+    },
+    cameraManager,
+    visionModelManager,
+    audioManager
+  });
+
+  document.getElementById('btn-open-posture').addEventListener('click', () => {
+    audioManager.unlock();
+    audioManager.playUiTap();
+    screenManager.show('posture');
+    postureChecker.start();
+  });
+
+  document.getElementById('btn-posture-back').addEventListener('click', () => {
+    audioManager.unlock();
+    audioManager.playUiTap();
+    screenManager.show('menu');
+  });
+
+  document.querySelectorAll('[data-posture-stance]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      audioManager.unlock();
+      audioManager.playUiTap();
+      document.querySelectorAll('[data-posture-stance]').forEach((b) => {
+        b.classList.toggle('is-active', b === btn);
+      });
+      postureChecker.setStance(btn.dataset.postureStance);
+    });
+  });
+
+  document.querySelectorAll('[data-posture-mode]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      audioManager.unlock();
+      audioManager.playUiTap();
+      document.querySelectorAll('[data-posture-mode]').forEach((b) => {
+        b.classList.toggle('is-active', b === btn);
+      });
+      postureChecker.setCheckMode(btn.dataset.postureMode);
+    });
+  });
+
+  const gridBtn = document.getElementById('btn-posture-grid');
+  gridBtn.addEventListener('click', () => {
+    audioManager.unlock();
+    audioManager.playUiTap();
+    const next = gridBtn.getAttribute('aria-pressed') !== 'true';
+    gridBtn.setAttribute('aria-pressed', String(next));
+    gridBtn.classList.toggle('is-active', next);
+    postureChecker.setShowGrid(next);
+  });
+
+  document.querySelectorAll('[data-posture-tab]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      if (btn.disabled) return;
+      audioManager.unlock();
+      audioManager.playUiTap();
+      postureChecker.switchAngle(btn.dataset.postureTab);
+    });
+  });
+
   // ページ離脱時はカメラとAIモデルを確実に解放
   const releaseAll = () => {
+    postureChecker.stop();
     engine.stop({ releaseModel: true });
   };
   window.addEventListener('pagehide', releaseAll);

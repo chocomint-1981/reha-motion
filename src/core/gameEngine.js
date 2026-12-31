@@ -1,4 +1,4 @@
-import { LANDMARKS } from './poseDetector.js?v=0.4.0';
+import { LANDMARKS } from './poseDetector.js?v=1.0.0';
 
 const COUNTDOWN_TOTAL_SEC = 3.7;
 
@@ -14,6 +14,7 @@ export class GameEngine {
     videoElement,
     canvasElement,
     hudTimeElement,
+    hudTimeLabelElement,
     hudScoreElement,
     hudElement,
     popupLayerElement,
@@ -37,6 +38,7 @@ export class GameEngine {
     this.ctx = canvasElement.getContext('2d');
 
     this.hudTimeEl = hudTimeElement;
+    this.hudTimeLabelEl = hudTimeLabelElement || hudTimeElement?.previousElementSibling || null;
     this.hudScoreEl = hudScoreElement;
     this.hudEl = hudElement;
     this.popupLayerEl = popupLayerElement;
@@ -75,6 +77,8 @@ export class GameEngine {
     this.countdownElapsed = 0;
     this.lastCountdownCue = null;
     this.remainingTime = 30;
+    this.elapsedTime = 0;
+    this.isEndless = false;
     this.lastDisplayedSec = -1;
     this.lastFrameTime = 0;
 
@@ -192,8 +196,14 @@ export class GameEngine {
 
     this.activeGameDef = gameDef;
     this.activeSettings = { ...settings };
-    this.remainingTime = Number(settings.duration) || 30;
+    const rawDuration = Number(settings.duration);
+    this.isEndless = Number.isFinite(rawDuration) && rawDuration === 0;
+    this.remainingTime = this.isEndless ? 0 : rawDuration > 0 ? rawDuration : 30;
+    this.elapsedTime = 0;
     this.lastDisplayedSec = -1;
+    if (this.hudTimeLabelEl) {
+      this.hudTimeLabelEl.textContent = this.isEndless ? 'けいか時間' : 'のこり時間';
+    }
     this.hasCameraError = false;
 
     if (typeof useDebugMouse === 'boolean') {
@@ -211,7 +221,8 @@ export class GameEngine {
       settings: this.activeSettings,
       audioManager: this.audioManager,
       onScoreChange: (score) => this._updateHudScore(score),
-      onScorePopup: (popup) => this._showScorePopup(popup)
+      onScorePopup: (popup) => this._showScorePopup(popup),
+      onGameOver: (opts) => this._finishSession(opts)
     });
     this.activeGame.init(this.viewport);
 
@@ -363,14 +374,33 @@ export class GameEngine {
     this.phase = 'countdown';
     this.countdownElapsed = 0;
     this.lastCountdownCue = null;
-    this.remainingTime = Number(this.activeSettings.duration) || 30;
+    const rawDuration = Number(this.activeSettings.duration);
+    this.isEndless = Number.isFinite(rawDuration) && rawDuration === 0;
+    this.remainingTime = this.isEndless ? 0 : rawDuration > 0 ? rawDuration : 30;
+    this.elapsedTime = 0;
     this.lastDisplayedSec = -1;
-    this._updateHudTime(this.remainingTime);
+    if (this.hudTimeLabelEl) {
+      this.hudTimeLabelEl.textContent = this.isEndless ? 'けいか時間' : 'のこり時間';
+    }
+    this._updateHudTime(this.isEndless ? 0 : this.remainingTime);
     this._updateHudScore(0);
     this.lastFrameTime = performance.now();
 
     if (this.rafId === null) {
       this.rafId = window.requestAnimationFrame(this._tick);
+    }
+  }
+
+  _finishSession({ playFanfare = true } = {}) {
+    if (this.phase !== 'playing') return;
+    if (playFanfare) {
+      this.audioManager.playFinishFanfare();
+    }
+    const result = this.activeGame?.getResult(false);
+    const gameDef = this.activeGameDef;
+    this.stop({ releaseModel: false });
+    if (result) {
+      this.onComplete?.(result, gameDef);
     }
   }
 
@@ -444,19 +474,22 @@ export class GameEngine {
         this.phase = 'playing';
       }
     } else if (this.phase === 'playing') {
-      this.remainingTime = Math.max(0, this.remainingTime - dt);
-      this._updateHudTime(this.remainingTime);
+      if (this.isEndless) {
+        this.elapsedTime += dt;
+        this._updateHudTime(this.elapsedTime);
+      } else {
+        this.remainingTime = Math.max(0, this.remainingTime - dt);
+        this._updateHudTime(this.remainingTime);
+      }
 
       this.activeGame?.update(dt, inputState, this.viewport);
+      if (this.phase !== 'playing') {
+        return;
+      }
       this.activeGame?.render(this.ctx, inputState, this.viewport);
 
-      if (this.remainingTime <= 0) {
-        this.audioManager.playFinishFanfare();
-        const result = this.activeGame?.getResult(false);
-        this.stop({ releaseModel: false });
-        if (result) {
-          this.onComplete?.(result, this.activeGameDef);
-        }
+      if (!this.isEndless && this.remainingTime <= 0) {
+        this._finishSession({ playFanfare: true });
         return;
       }
     }
@@ -558,6 +591,11 @@ export class GameEngine {
       active: this.pointer.active,
       isDown: this.pointer.isDown
     };
+    const remainingTime = this.isEndless ? null : this.remainingTime;
+    const videoElement =
+      !this.isDebugMouse && this.video && this.video.readyState >= 2 && this.video.videoWidth > 0
+        ? this.video
+        : null;
 
     if (this.isDebugMouse) {
       const mode = this.activeSettings?.handMode || 'both';
@@ -577,7 +615,9 @@ export class GameEngine {
         face: null,
         pointer: pointerState,
         poseLandmarks: null,
+        videoElement: null,
         isDebugMouse: true,
+        remainingTime,
         now
       };
     }
@@ -605,7 +645,9 @@ export class GameEngine {
         face,
         pointer: pointerState,
         poseLandmarks: null,
+        videoElement,
         isDebugMouse: false,
+        remainingTime,
         now
       };
     }
@@ -629,7 +671,9 @@ export class GameEngine {
         face: null,
         pointer: pointerState,
         poseLandmarks: null,
+        videoElement,
         isDebugMouse: false,
+        remainingTime,
         now
       };
     }
@@ -643,7 +687,9 @@ export class GameEngine {
         face: null,
         pointer: pointerState,
         poseLandmarks: null,
+        videoElement,
         isDebugMouse: false,
+        remainingTime,
         now
       };
     }
@@ -693,7 +739,9 @@ export class GameEngine {
       handLandmarks: [],
       face: null,
       poseLandmarks: mappedLandmarks,
+      videoElement,
       isDebugMouse: false,
+      remainingTime,
       now
     };
   }
@@ -852,11 +900,11 @@ export class GameEngine {
   }
 
   _updateHudTime(seconds) {
-    const displaySec = Math.ceil(seconds);
+    const displaySec = this.isEndless ? Math.floor(seconds) : Math.ceil(seconds);
     if (displaySec === this.lastDisplayedSec) return;
     this.lastDisplayedSec = displaySec;
     this.hudTimeEl.textContent = `${displaySec}秒`;
-    this.hudTimeEl.classList.toggle('is-urgent', displaySec > 0 && displaySec <= 5);
+    this.hudTimeEl.classList.toggle('is-urgent', !this.isEndless && displaySec > 0 && displaySec <= 5);
   }
 
   _updateHudScore(score) {

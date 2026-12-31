@@ -3,11 +3,12 @@
  * 今後の Phase で追加するゲーム（体幹バランス、立ち上がり、手指、お口）もこの契約に従う
  */
 export class BaseGame {
-  constructor({ settings, audioManager, onScoreChange, onScorePopup }) {
+  constructor({ settings, audioManager, onScoreChange, onScorePopup, onGameOver }) {
     this.settings = settings || {};
     this.audioManager = audioManager;
     this.onScoreChange = onScoreChange || (() => {});
     this.onScorePopup = onScorePopup || (() => {});
+    this.onGameOver = onGameOver || (() => {});
   }
 
   /**

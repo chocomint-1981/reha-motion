@@ -54,14 +54,18 @@ export class SettingsView {
   _renderOptions() {
     this.optionsEl.innerHTML = '';
     const schema = this.currentGame?.settingsSchema || [];
+    this.optionsEl.classList.toggle('is-grid-2col', schema.length >= 4);
 
     for (const group of schema) {
+      const isPinchDisabled = group.key === 'pinchFinger' && this.currentValues.mode === 'gu_pa';
       const section = document.createElement('section');
-      section.className = 'setting-group';
+      section.className = `setting-group${isPinchDisabled ? ' is-dimmed' : ''}`;
 
       const heading = document.createElement('h2');
       heading.className = 'setting-group-label';
-      heading.textContent = group.label;
+      heading.textContent = isPinchDisabled
+        ? `${group.label}（指先つまみ選択時に有効）`
+        : group.label;
 
       const grid = document.createElement('div');
       grid.className = 'setting-choices';

@@ -148,9 +148,8 @@ export class HandDetector {
       const cat = handednessList[idx]?.[0];
       const rawName = cat?.categoryName || '';
       const score = cat?.score ?? 1;
-      // 非鏡像の video フレームを渡しているため、MediaPipe 前提（鏡像入力）に合わせて左右を入れ替える
-      // raw 'Left' = 実際の右手、raw 'Right' = 実際の左手
-      const side = rawName === 'Left' ? 'right' : 'left';
+      // MediaPipe Tasks Vision の handedness をそのままプレイヤーの左右に対応させる
+      const side = rawName.toLowerCase() === 'right' ? 'right' : 'left';
       return {
         side,
         score,

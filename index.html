@@ -10,7 +10,7 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="format-detection" content="telephone=no" />
   <title>リハモーション（仮）</title>
-  <link rel="stylesheet" href="./styles/main.css?v=0.4.0" />
+  <link rel="stylesheet" href="./styles/main.css?v=1.0.0" />
 </head>
 <body>
   <div id="app" class="app-shell">
@@ -24,28 +24,39 @@
             <p class="brand-caption">からだを楽しく動かす体感リハビリゲーム</p>
           </div>
         </div>
-        <div class="volume-control" role="group" aria-label="音量調整">
+        <div class="menu-header-actions">
           <button
-            id="btn-sound-toggle"
+            id="btn-open-posture"
             type="button"
-            class="volume-mute-btn"
-            data-volume-mute
-            aria-pressed="false"
-            aria-label="効果音のオン・オフを切り替え"
+            class="btn-pill btn-posture-entry"
+            aria-label="姿勢チェックツールを開く"
           >
-            <span class="btn-sound-icon" aria-hidden="true">🔊</span>
+            <span aria-hidden="true">📏</span>
+            <span>姿勢チェック</span>
           </button>
-          <input
-            type="range"
-            class="volume-slider"
-            data-volume-slider
-            min="0"
-            max="100"
-            step="5"
-            value="80"
-            aria-label="効果音の音量"
-          />
-          <span class="volume-label" data-volume-label>80%</span>
+          <div class="volume-control" role="group" aria-label="音量調整">
+            <button
+              id="btn-sound-toggle"
+              type="button"
+              class="volume-mute-btn"
+              data-volume-mute
+              aria-pressed="false"
+              aria-label="効果音のオン・オフを切り替え"
+            >
+              <span class="btn-sound-icon" aria-hidden="true">🔊</span>
+            </button>
+            <input
+              type="range"
+              class="volume-slider"
+              data-volume-slider
+              min="0"
+              max="100"
+              step="5"
+              value="80"
+              aria-label="効果音の音量"
+            />
+            <span class="volume-label" data-volume-label>80%</span>
+          </div>
         </div>
       </header>
 
@@ -59,7 +70,7 @@
           <span aria-hidden="true">🔒</span>
           <span>カメラ映像は端末内のみで処理され、外部に保存・送信されません</span>
         </p>
-        <span class="version-note">iPad（横画面）・PCブラウザ対応 · v0.4.0</span>
+        <span class="version-note">iPad（横画面）・PCブラウザ対応 · v1.0.0</span>
       </footer>
     </section>
 
@@ -71,10 +82,10 @@
             ← メニューへ戻る
           </button>
           <div class="settings-title-wrap">
-            <span id="settings-game-icon" class="settings-game-icon" aria-hidden="true">🎈</span>
+            <span id="settings-game-icon" class="settings-game-icon" aria-hidden="true">🔨</span>
             <div>
-              <h1 id="settings-game-title" class="settings-title">風船タッチ</h1>
-              <p id="settings-game-desc" class="settings-desc">うかぶ風船に手を伸ばしてタッチしよう</p>
+              <h1 id="settings-game-title" class="settings-title">もぐら＆ワニたたき</h1>
+              <p id="settings-game-desc" class="settings-desc">モグラはパー✋、ワニはグー👊で叩いて高得点！</p>
             </div>
           </div>
         </div>
@@ -131,7 +142,7 @@
       <header id="play-hud" class="play-hud">
         <div class="hud-stats">
           <div class="hud-card hud-time-card">
-            <span class="hud-label">のこり時間</span>
+            <span id="hud-time-label" class="hud-label">のこり時間</span>
             <span id="hud-time" class="hud-value">30秒</span>
           </div>
           <div class="hud-card hud-score-card">
@@ -243,7 +254,7 @@
       <main class="result-card">
         <div class="result-icon" aria-hidden="true">🎉</div>
         <h1 id="result-title" class="result-title">おつかれさまでした！</h1>
-        <p id="result-game-name" class="result-game-name">風船タッチ</p>
+        <p id="result-game-name" class="result-game-name">もぐら＆ワニたたき</p>
 
         <div class="result-stats">
           <div class="result-stat-box result-stat-score">
@@ -268,8 +279,110 @@
         </div>
       </main>
     </section>
+    <!-- 5. 姿勢チェックツール画面 -->
+    <section id="screen-posture" class="screen screen-posture" aria-label="姿勢チェックツール">
+      <header class="posture-header">
+        <div class="posture-header-left">
+          <button id="btn-posture-back" type="button" class="btn-pill btn-secondary posture-btn-sm">
+            ← メニュー
+          </button>
+          <div class="posture-seg-group" role="group" aria-label="測定姿勢">
+            <button type="button" class="posture-seg is-active" data-posture-stance="standing">🧍 立位</button>
+            <button type="button" class="posture-seg" data-posture-stance="sitting">🪑 座位</button>
+          </div>
+          <div class="posture-seg-group" role="group" aria-label="チェック向き">
+            <button type="button" class="posture-seg is-active" data-posture-mode="front">正面のみ</button>
+            <button type="button" class="posture-seg" data-posture-mode="both">正面＋横向き</button>
+          </div>
+          <button
+            id="btn-posture-grid"
+            type="button"
+            class="btn-pill btn-secondary posture-btn-sm posture-grid-btn is-active"
+            aria-pressed="true"
+          >
+            # グリッド
+          </button>
+        </div>
+        <div class="volume-control posture-volume" role="group" aria-label="音量調整">
+          <button
+            type="button"
+            class="volume-mute-btn"
+            data-volume-mute
+            aria-pressed="false"
+            aria-label="効果音のオン・オフを切り替え"
+          >
+            <span class="btn-sound-icon" aria-hidden="true">🔊</span>
+          </button>
+          <input
+            type="range"
+            class="volume-slider"
+            data-volume-slider
+            min="0"
+            max="100"
+            step="5"
+            value="80"
+            aria-label="効果音の音量"
+          />
+        </div>
+      </header>
+
+      <div class="posture-body">
+        <div class="posture-stage-col">
+          <div id="posture-angle-tabs" class="posture-tabs is-hidden" role="tablist" aria-label="表示アングル">
+            <button type="button" class="posture-tab is-active" data-posture-tab="front">正面</button>
+            <button type="button" class="posture-tab" data-posture-tab="side">横向き</button>
+            <button type="button" class="posture-tab" data-posture-tab="compare" disabled>並べて比較</button>
+          </div>
+          <div class="posture-stage">
+            <canvas id="posture-canvas" class="posture-canvas"></canvas>
+            <div id="posture-status-overlay" class="posture-overlay is-hidden" role="dialog" aria-live="polite">
+              <div class="status-card">
+                <div id="posture-status-spinner" class="status-spinner" aria-hidden="true"></div>
+                <p id="posture-status-text" class="status-text">カメラを準備しています…</p>
+                <p id="posture-status-detail" class="status-detail"></p>
+                <div id="posture-status-actions" class="status-actions is-hidden">
+                  <button id="btn-posture-sample" type="button" class="btn-cta">
+                    サンプル姿勢で試す
+                  </button>
+                  <button id="btn-posture-retry" type="button" class="btn-pill btn-secondary">
+                    カメラを再試行
+                  </button>
+                  <button id="btn-posture-error-back" type="button" class="btn-pill btn-secondary">
+                    メニューへ戻る
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+          <div class="posture-actions">
+            <button id="btn-posture-capture" type="button" class="btn-cta posture-action-btn">
+              📸 撮影して確認
+            </button>
+            <button id="btn-posture-resume" type="button" class="btn-pill btn-secondary posture-action-btn is-hidden">
+              ▶ ライブ再開
+            </button>
+            <button id="btn-posture-next-side" type="button" class="btn-cta posture-action-btn is-hidden">
+              ↻ 横向きを撮影
+            </button>
+            <button id="btn-posture-save" type="button" class="btn-pill btn-posture-save posture-action-btn">
+              💾 画像保存
+            </button>
+          </div>
+        </div>
+
+        <aside class="posture-panel" aria-label="姿勢計測データ">
+          <h2 class="posture-panel-title">計測データ（左右差・傾き）</h2>
+          <div id="posture-metrics-list" class="posture-metrics-list"></div>
+          <div class="posture-advice-box">
+            <span class="posture-advice-title">アドバイス</span>
+            <p id="posture-advice" class="posture-advice-text">身体をカメラに映すと、ここに結果が表示されます。</p>
+          </div>
+          <p class="posture-note">※ cm表記は肩幅38cm／体幹長48cm基準の目安値です。医療診断ではありません。</p>
+        </aside>
+      </div>
+    </section>
   </div>
 
-  <script type="module" src="./src/main.js?v=0.4.0"></script>
+  <script type="module" src="./src/main.js?v=1.0.0"></script>
 </body>
 </html>

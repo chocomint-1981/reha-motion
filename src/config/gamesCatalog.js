@@ -1,8 +1,9 @@
-import { BalloonTouchGame } from '../games/balloonTouch/BalloonTouchGame.js?v=0.4.0';
-import { TrunkBalanceGame } from '../games/trunkBalance/TrunkBalanceGame.js?v=0.4.0';
-import { SitToStandGame } from '../games/sitToStand/SitToStandGame.js?v=0.4.0';
-import { FingerTrainingGame } from '../games/fingerTraining/FingerTrainingGame.js?v=0.4.0';
-import { OralExerciseGame } from '../games/oralExercise/OralExerciseGame.js?v=0.4.0';
+import { MoleWhackGame } from '../games/moleWhack/MoleWhackGame.js?v=1.0.0';
+import { SkyFlightGame } from '../games/skyFlight/SkyFlightGame.js?v=1.0.0';
+import { SitToStandGame } from '../games/sitToStand/SitToStandGame.js?v=1.0.0';
+import { PlateTowerGame } from '../games/plateTower/PlateTowerGame.js?v=1.0.0';
+import { BentoPackingGame } from '../games/bentoPacking/BentoPackingGame.js?v=1.0.0';
+import { MoguMoguGame } from '../games/moguMogu/MoguMoguGame.js?v=1.0.0';
 
 /**
  * 拡張可能なゲームカタログ
@@ -10,16 +11,17 @@ import { OralExerciseGame } from '../games/oralExercise/OralExerciseGame.js?v=0.
  */
 export const GAME_CATALOG = [
   {
-    id: 'balloon-touch',
-    title: '風船タッチ',
-    subtitle: 'うかぶ風船に手を伸ばしてタッチしよう',
-    icon: '🎈',
+    id: 'mole-whack',
+    title: 'もぐら＆ワニたたき',
+    subtitle: 'モグラはパー✋、ワニはグー👊で叩いて高得点！',
+    icon: '🔨',
     status: 'ready',
-    visionModel: 'pose',
+    visionModel: 'hand',
     defaultSettings: {
       duration: 30,
       handMode: 'both',
-      spawnHeight: 'standard'
+      spawnHeight: 'standard',
+      gridSize: 3
     },
     settingsSchema: [
       {
@@ -31,12 +33,20 @@ export const GAME_CATALOG = [
         ]
       },
       {
+        key: 'gridSize',
+        label: 'マスの数',
+        options: [
+          { value: 3, label: '3×3（9マス）', sub: '大きくて見やすい定番' },
+          { value: 5, label: '5×5（25マス）', sub: 'いっぱい出てくる挑戦' }
+        ]
+      },
+      {
         key: 'handMode',
         label: '使用する手',
         options: [
           { value: 'both', label: '両手', sub: '右手と左手' },
-          { value: 'right', label: '右手のみ', sub: '右手首でタッチ' },
-          { value: 'left', label: '左手のみ', sub: '左手首でタッチ' }
+          { value: 'right', label: '右手のみ', sub: '右手で叩く' },
+          { value: 'left', label: '左手のみ', sub: '左手で叩く' }
         ]
       },
       {
@@ -49,53 +59,46 @@ export const GAME_CATALOG = [
         ]
       }
     ],
-    createGame: (context) => new BalloonTouchGame(context)
+    createGame: (context) => new MoleWhackGame(context)
   },
   {
-    id: 'trunk-balance',
-    title: '体幹バランス',
-    subtitle: '体を左右に傾けて果物をキャッチしよう',
-    icon: '⚖️',
+    id: 'sky-flight',
+    title: '大空フライト',
+    subtitle: '体を上下左右に動かして山間の大空をリングくぐり！',
+    icon: '✈️',
     status: 'ready',
     visionModel: 'pose',
     defaultSettings: {
-      duration: 30,
-      obstacles: true,
-      difficulty: 'easy'
+      duration: 0,
+      course: 'short',
+      craft: 'glider'
     },
     settingsSchema: [
       {
-        key: 'duration',
-        label: '制限時間',
+        key: 'course',
+        label: 'コース',
         options: [
-          { value: 30, label: '30秒', sub: 'おためし・軽め' },
-          { value: 60, label: '60秒', sub: 'しっかり運動' }
+          { value: 'short', label: '短いコース', sub: 'のんびり渓谷（障害物少なめ）' },
+          { value: 'long', label: '長いコース', sub: '大空チャレンジ（障害物多め）' }
         ]
       },
       {
-        key: 'obstacles',
-        label: 'お邪魔アイテム',
+        key: 'craft',
+        label: '乗るもの',
         options: [
-          { value: true, label: 'オン', sub: 'イガグリ（-10点）あり' },
-          { value: false, label: 'オフ', sub: '果物だけ落ちてくる' }
-        ]
-      },
-      {
-        key: 'difficulty',
-        label: '難易度',
-        options: [
-          { value: 'easy', label: 'やさしい', sub: '果物がゆっくり落ちてくる' },
-          { value: 'hard', label: 'むずかしい', sub: '果物が少し速く落ちてくる' }
+          { value: 'glider', label: 'グライダー', sub: '安定感のある翼' },
+          { value: 'paper', label: '紙ひこうき', sub: '軽やかにスイスイ' },
+          { value: 'bird', label: 'あおどり', sub: '羽ばたいて空を飛ぶ' }
         ]
       }
     ],
-    createGame: (context) => new TrunkBalanceGame(context)
+    createGame: (context) => new SkyFlightGame(context)
   },
   {
     id: 'sit-to-stand',
-    title: '立ち上がりチャレンジ',
-    subtitle: '椅子からの立ち座りで足腰をきたえよう',
-    icon: '🪑',
+    title: 'ロケット立ち上がり',
+    subtitle: '立ち上がる高さと勢いでロケットを宇宙へ飛ばそう！',
+    icon: '🚀',
     status: 'ready',
     visionModel: 'pose',
     defaultSettings: {
@@ -124,52 +127,123 @@ export const GAME_CATALOG = [
     createGame: (context) => new SitToStandGame(context)
   },
   {
-    id: 'finger-training',
-    title: '手指トレーニング',
-    subtitle: 'グーパーと指先つまみで脳と手を活性化しよう',
-    icon: '✋',
+    id: 'plate-tower',
+    title: 'お皿つみあげタワー',
+    subtitle: 'グーとつまみで食材を運び、お皿の上にそっと積み上げよう',
+    icon: '🍽️',
     status: 'ready',
     visionModel: 'hand',
     defaultSettings: {
-      duration: 30,
+      duration: 0,
       handMode: 'right',
-      mode: 'mix'
+      mode: 'mix',
+      pinchFinger: 'any',
+      stability: 'easy'
     },
     settingsSchema: [
       {
         key: 'duration',
         label: '制限時間',
         options: [
-          { value: 30, label: '30秒', sub: 'おためし・軽め' },
-          { value: 60, label: '60秒', sub: 'しっかり運動' }
+          { value: 0, label: 'なし', sub: '崩れるまで挑戦' },
+          { value: 60, label: '60秒', sub: '時間内でチャレンジ' }
+        ]
+      },
+      {
+        key: 'stability',
+        label: '崩れやすさ',
+        options: [
+          { value: 'easy', label: 'やさしめ', sub: '跳ねにくく安定' },
+          { value: 'normal', label: 'ふつう', sub: '慎重にバランス調整' }
         ]
       },
       {
         key: 'handMode',
         label: '使用する手',
         options: [
-          { value: 'right', label: '右手', sub: '右手で挑戦' },
-          { value: 'left', label: '左手', sub: '左手で挑戦' },
-          { value: 'both', label: '両手', sub: '両手で同時に挑戦' }
+          { value: 'right', label: '右手', sub: '右トレイから運ぶ' },
+          { value: 'left', label: '左手', sub: '左トレイから運ぶ' },
+          { value: 'both', label: '両手', sub: '左右交互に挑戦' }
         ]
       },
       {
         key: 'mode',
         label: 'モード',
         options: [
-          { value: 'gu_pa', label: 'グーパーのみ', sub: 'パー（10点）・グー（10点）' },
-          { value: 'pinch', label: '指先つまみのみ', sub: '親指と輪を作る（30点）' },
-          { value: 'mix', label: 'ミックス', sub: 'グーパー＋つまみ' }
+          { value: 'mix', label: 'ミックス', sub: '大きい＋小さい食材' },
+          { value: 'gu_pa', label: 'グーパーのみ', sub: '大きい食材だけ' },
+          { value: 'pinch', label: '指先つまみのみ', sub: '小さい食材だけ' }
+        ]
+      },
+      {
+        key: 'pinchFinger',
+        label: 'つまむ指（小さい食材）',
+        options: [
+          { value: 'any', label: 'どの指でもOK', sub: '遊びやすさ重視' },
+          { value: 'index', label: '人差し指のみ', sub: '親指と人差し指' },
+          { value: 'random', label: 'ランダム指定', sub: '各指で+10点ボーナス' }
         ]
       }
     ],
-    createGame: (context) => new FingerTrainingGame(context)
+    createGame: (context) => new PlateTowerGame(context)
   },
   {
-    id: 'oral-exercise',
-    title: 'お口の体操バルーン',
-    subtitle: '「あ・う・い」のお口で風船を大きく膨らませて割ろう',
-    icon: '😊',
+    id: 'bento-packing',
+    title: 'おべんとう箱つめ',
+    subtitle: 'おかずをつかんで＆つまんで、お弁当箱をどんどん完成させよう',
+    icon: '🍱',
+    status: 'ready',
+    visionModel: 'hand',
+    defaultSettings: {
+      duration: 60,
+      handMode: 'right',
+      mode: 'mix',
+      pinchFinger: 'any'
+    },
+    settingsSchema: [
+      {
+        key: 'duration',
+        label: '制限時間',
+        options: [
+          { value: 60, label: '60秒', sub: 'テンポよく挑戦' },
+          { value: 90, label: '90秒', sub: 'たくさん作ろう' }
+        ]
+      },
+      {
+        key: 'handMode',
+        label: '使用する手',
+        options: [
+          { value: 'right', label: '右手', sub: '右手でおかずを運ぶ' },
+          { value: 'left', label: '左手', sub: '左手でおかずを運ぶ' },
+          { value: 'both', label: '両手', sub: '左右のおかずを同時に' }
+        ]
+      },
+      {
+        key: 'mode',
+        label: 'モード',
+        options: [
+          { value: 'mix', label: 'ミックス', sub: '大2枠＋小3枠' },
+          { value: 'gu_pa', label: 'グーパーのみ', sub: '大4枠のみ' },
+          { value: 'pinch', label: '指先つまみのみ', sub: '小6枠のみ' }
+        ]
+      },
+      {
+        key: 'pinchFinger',
+        label: 'つまむ指（小さいおかず）',
+        options: [
+          { value: 'any', label: 'どの指でもOK', sub: '遊びやすさ重視' },
+          { value: 'index', label: '人差し指のみ', sub: '親指と人差し指' },
+          { value: 'random', label: 'ランダム指定', sub: '各指で+10点ボーナス' }
+        ]
+      }
+    ],
+    createGame: (context) => new BentoPackingGame(context)
+  },
+  {
+    id: 'mogu-mogu',
+    title: 'もぐもぐグルメ食堂',
+    subtitle: 'あ〜ん・ふ〜っ・にっこりで楽しくお口の体操しよう',
+    icon: '🍜',
     status: 'ready',
     visionModel: 'face',
     defaultSettings: {
@@ -189,12 +263,12 @@ export const GAME_CATALOG = [
         key: 'strictness',
         label: '判定の厳しさ',
         options: [
-          { value: 'easy', label: 'やさしめ', sub: '無理なく膨らみやすい' },
+          { value: 'easy', label: 'やさしめ', sub: '小さな動きでも反応' },
           { value: 'normal', label: 'ふつう', sub: 'しっかり動かして高得点' }
         ]
       }
     ],
-    createGame: (context) => new OralExerciseGame(context)
+    createGame: (context) => new MoguMoguGame(context)
   }
 ];
 

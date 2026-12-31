@@ -585,4 +585,522 @@ export class AudioManager {
       osc.stop(start + note.dur + 0.03);
     }
   }
+
+  /**
+   * 食材をつかむ／つまむときの軽快な音（Game 4 / 5）
+   * @param {boolean} isSmall true のとき指先つまみ
+   */
+  playGrab(isSmall = false) {
+    if (!this._canPlay()) return;
+    const ctx = this.ctx;
+    const now = ctx.currentTime;
+
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = isSmall ? 'sine' : 'triangle';
+    const f0 = isSmall ? 580 : 340;
+    const f1 = isSmall ? 840 : 490;
+    osc.frequency.setValueAtTime(f0, now);
+    osc.frequency.exponentialRampToValueAtTime(f1, now + 0.06);
+
+    gain.gain.setValueAtTime(0.0001, now);
+    gain.gain.linearRampToValueAtTime(0.16, now + 0.008);
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.085);
+
+    osc.connect(gain);
+    gain.connect(this.masterGain);
+    osc.start(now);
+    osc.stop(now + 0.095);
+  }
+
+  /**
+   * そっと着地／お弁当枠へ収まったときの心地よいチャイム音（Game 4 / 5）
+   * @param {boolean} isSmall true のとき指先つまみ食材（高め）
+   */
+  playSoftPlace(isSmall = false) {
+    if (!this._canPlay()) return;
+    const ctx = this.ctx;
+    const now = ctx.currentTime;
+    const notes = isSmall
+      ? [
+          { freq: 659.25, delay: 0, dur: 0.12 }, // E5
+          { freq: 987.77, delay: 0.055, dur: 0.24 } // B5
+        ]
+      : [
+          { freq: 523.25, delay: 0, dur: 0.11 }, // C5
+          { freq: 659.25, delay: 0.055, dur: 0.22 } // E5
+        ];
+
+    for (const note of notes) {
+      const start = now + note.delay;
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = isSmall ? 'sine' : 'triangle';
+      osc.frequency.setValueAtTime(note.freq, start);
+
+      gain.gain.setValueAtTime(0.0001, start);
+      gain.gain.linearRampToValueAtTime(0.19, start + 0.01);
+      gain.gain.exponentialRampToValueAtTime(0.0001, start + note.dur);
+
+      osc.connect(gain);
+      gain.connect(this.masterGain);
+      osc.start(start);
+      osc.stop(start + note.dur + 0.02);
+    }
+  }
+
+  /**
+   * 高い位置から落として跳ねたときの「ボヨン」音（Game 4）
+   */
+  playBounce() {
+    if (!this._canPlay()) return;
+    const ctx = this.ctx;
+    const now = ctx.currentTime;
+
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(210, now);
+    osc.frequency.exponentialRampToValueAtTime(340, now + 0.06);
+    osc.frequency.exponentialRampToValueAtTime(165, now + 0.16);
+
+    gain.gain.setValueAtTime(0.0001, now);
+    gain.gain.linearRampToValueAtTime(0.22, now + 0.01);
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.18);
+
+    osc.connect(gain);
+    gain.connect(this.masterGain);
+    osc.start(now);
+    osc.stop(now + 0.2);
+  }
+
+  /**
+   * タワー崩壊時のコミカルな下降ガラガラ音（Game 4）
+   */
+  playTowerCollapse() {
+    if (!this._canPlay()) return;
+    const ctx = this.ctx;
+    const now = ctx.currentTime;
+
+    const notes = [
+      { freq: 440, delay: 0, dur: 0.14 },
+      { freq: 349.23, delay: 0.09, dur: 0.14 },
+      { freq: 261.63, delay: 0.18, dur: 0.18 },
+      { freq: 174.61, delay: 0.29, dur: 0.34 }
+    ];
+    for (const note of notes) {
+      const start = now + note.delay;
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(note.freq, start);
+      osc.frequency.linearRampToValueAtTime(note.freq * 0.72, start + note.dur);
+
+      gain.gain.setValueAtTime(0.0001, start);
+      gain.gain.linearRampToValueAtTime(0.2, start + 0.012);
+      gain.gain.exponentialRampToValueAtTime(0.0001, start + note.dur);
+
+      osc.connect(gain);
+      gain.connect(this.masterGain);
+      osc.start(start);
+      osc.stop(start + note.dur + 0.03);
+    }
+
+    if (this.noiseBuffer) {
+      const noise = ctx.createBufferSource();
+      noise.buffer = this.noiseBuffer;
+      const filter = ctx.createBiquadFilter();
+      filter.type = 'lowpass';
+      filter.frequency.setValueAtTime(700, now);
+      filter.frequency.exponentialRampToValueAtTime(180, now + 0.3);
+
+      const nGain = ctx.createGain();
+      nGain.gain.setValueAtTime(0.0001, now);
+      nGain.gain.linearRampToValueAtTime(0.18, now + 0.01);
+      nGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.24);
+
+      noise.connect(filter);
+      filter.connect(nGain);
+      nGain.connect(this.masterGain);
+      noise.start(now);
+      noise.stop(now + 0.25);
+    }
+  }
+
+  /**
+   * お弁当完成時の華やかな達成ファンファーレ（Game 5）
+   */
+  playBentoComplete() {
+    if (!this._canPlay()) return;
+    const ctx = this.ctx;
+    const now = ctx.currentTime;
+
+    const melody = [
+      { freq: 523.25, delay: 0, dur: 0.16 }, // C5
+      { freq: 659.25, delay: 0.08, dur: 0.16 }, // E5
+      { freq: 783.99, delay: 0.16, dur: 0.18 }, // G5
+      { freq: 1046.5, delay: 0.25, dur: 0.36 }, // C6
+      { freq: 1318.51, delay: 0.34, dur: 0.44 } // E6
+    ];
+
+    for (const note of melody) {
+      const start = now + note.delay;
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(note.freq, start);
+
+      gain.gain.setValueAtTime(0.0001, start);
+      gain.gain.linearRampToValueAtTime(0.2, start + 0.012);
+      gain.gain.exponentialRampToValueAtTime(0.0001, start + note.dur);
+
+      osc.connect(gain);
+      gain.connect(this.masterGain);
+      osc.start(start);
+      osc.stop(start + note.dur + 0.03);
+    }
+  }
+
+  /**
+   * もぐらたたきヒット時の軽快な「ポカッ！」音（Game 1）
+   * @param {boolean} isGold true のとき金モグラ（きらきら音を重ねる）
+   */
+  playMoleHit(isGold = false) {
+    if (!this._canPlay()) return;
+    const ctx = this.ctx;
+    const now = ctx.currentTime;
+
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(isGold ? 460 : 320, now);
+    osc.frequency.exponentialRampToValueAtTime(isGold ? 780 : 190, now + 0.085);
+
+    gain.gain.setValueAtTime(0.0001, now);
+    gain.gain.linearRampToValueAtTime(0.24, now + 0.006);
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.11);
+
+    osc.connect(gain);
+    gain.connect(this.masterGain);
+    osc.start(now);
+    osc.stop(now + 0.12);
+
+    if (this.noiseBuffer) {
+      const noise = ctx.createBufferSource();
+      noise.buffer = this.noiseBuffer;
+      const filter = ctx.createBiquadFilter();
+      filter.type = 'bandpass';
+      filter.frequency.setValueAtTime(isGold ? 1800 : 1100, now);
+      filter.Q.setValueAtTime(1.6, now);
+
+      const nGain = ctx.createGain();
+      nGain.gain.setValueAtTime(0.0001, now);
+      nGain.gain.linearRampToValueAtTime(0.16, now + 0.004);
+      nGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.055);
+
+      noise.connect(filter);
+      filter.connect(nGain);
+      nGain.connect(this.masterGain);
+      noise.start(now);
+      noise.stop(now + 0.065);
+    }
+
+    if (isGold) {
+      const sparkle = [1046.5, 1318.5, 1568.0, 2093.0];
+      sparkle.forEach((freq, idx) => {
+        const start = now + 0.02 + idx * 0.04;
+        const sOsc = ctx.createOscillator();
+        const sGain = ctx.createGain();
+        sOsc.type = 'triangle';
+        sOsc.frequency.setValueAtTime(freq, start);
+        sGain.gain.setValueAtTime(0.0001, start);
+        sGain.gain.linearRampToValueAtTime(0.14, start + 0.01);
+        sGain.gain.exponentialRampToValueAtTime(0.0001, start + 0.24);
+        sOsc.connect(sGain);
+        sGain.connect(this.masterGain);
+        sOsc.start(start);
+        sOsc.stop(start + 0.26);
+      });
+    }
+  }
+
+  /**
+   * ラスト5秒もぐらラッシュ突入時の盛り上げチャイム（Game 1）
+   */
+  playRushStart() {
+    if (!this._canPlay()) return;
+    const ctx = this.ctx;
+    const now = ctx.currentTime;
+    const notes = [
+      { freq: 523.25, delay: 0, dur: 0.1 },
+      { freq: 659.25, delay: 0.07, dur: 0.1 },
+      { freq: 783.99, delay: 0.14, dur: 0.1 },
+      { freq: 1046.5, delay: 0.21, dur: 0.28 }
+    ];
+    for (const note of notes) {
+      const start = now + note.delay;
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(note.freq, start);
+      gain.gain.setValueAtTime(0.0001, start);
+      gain.gain.linearRampToValueAtTime(0.22, start + 0.008);
+      gain.gain.exponentialRampToValueAtTime(0.0001, start + note.dur);
+      osc.connect(gain);
+      gain.connect(this.masterGain);
+      osc.start(start);
+      osc.stop(start + note.dur + 0.02);
+    }
+  }
+
+  /**
+   * リング通過スピードアップ音（Game 2: 大空フライト）
+   * @param {boolean} isGold true のとき金色リング
+   * @param {number} combo 連続通過コンボ数
+   */
+  playRingBoost(isGold = false, combo = 1) {
+    if (!this._canPlay()) return;
+    const ctx = this.ctx;
+    const now = ctx.currentTime;
+    const pitchBoost = Math.pow(1.04, Math.min(6, Math.max(0, combo - 1)));
+
+    const notes = isGold
+      ? [
+          { freq: 659.25 * pitchBoost, delay: 0, dur: 0.14 },
+          { freq: 880.0 * pitchBoost, delay: 0.06, dur: 0.16 },
+          { freq: 1174.66 * pitchBoost, delay: 0.12, dur: 0.28 }
+        ]
+      : [
+          { freq: 523.25 * pitchBoost, delay: 0, dur: 0.12 },
+          { freq: 783.99 * pitchBoost, delay: 0.065, dur: 0.22 }
+        ];
+
+    for (const note of notes) {
+      const start = now + note.delay;
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = isGold ? 'sine' : 'triangle';
+      osc.frequency.setValueAtTime(note.freq, start);
+      osc.frequency.exponentialRampToValueAtTime(note.freq * 1.12, start + note.dur);
+
+      gain.gain.setValueAtTime(0.0001, start);
+      gain.gain.linearRampToValueAtTime(isGold ? 0.2 : 0.18, start + 0.01);
+      gain.gain.exponentialRampToValueAtTime(0.0001, start + note.dur);
+
+      osc.connect(gain);
+      gain.connect(this.masterGain);
+      osc.start(start);
+      osc.stop(start + note.dur + 0.02);
+    }
+
+    // 爽快な風切りノイズ
+    if (this.noiseBuffer) {
+      const noise = ctx.createBufferSource();
+      noise.buffer = this.noiseBuffer;
+      const filter = ctx.createBiquadFilter();
+      filter.type = 'bandpass';
+      filter.frequency.setValueAtTime(750, now);
+      filter.frequency.exponentialRampToValueAtTime(2200, now + 0.18);
+      filter.Q.setValueAtTime(2.0, now);
+
+      const nGain = ctx.createGain();
+      nGain.gain.setValueAtTime(0.0001, now);
+      nGain.gain.linearRampToValueAtTime(0.14, now + 0.03);
+      nGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.22);
+
+      noise.connect(filter);
+      filter.connect(nGain);
+      nGain.connect(this.masterGain);
+      noise.start(now);
+      noise.stop(now + 0.24);
+    }
+  }
+
+  /**
+   * 「あ〜ん！パクッ！」の食べ音（Game 6: もぐもぐグルメ食堂）
+   * @param {boolean} isHigh true のとき大口パクッ（30点）
+   */
+  playMoguChomp(isHigh = false) {
+    if (!this._canPlay()) return;
+    const ctx = this.ctx;
+    const now = ctx.currentTime;
+
+    [0, 0.09].forEach((delay, idx) => {
+      const start = now + delay;
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'triangle';
+      const baseF = idx === 0 ? 340 : 460;
+      osc.frequency.setValueAtTime(baseF, start);
+      osc.frequency.exponentialRampToValueAtTime(baseF * 1.45, start + 0.055);
+      osc.frequency.exponentialRampToValueAtTime(baseF * 0.72, start + 0.11);
+
+      gain.gain.setValueAtTime(0.0001, start);
+      gain.gain.linearRampToValueAtTime(0.22, start + 0.008);
+      gain.gain.exponentialRampToValueAtTime(0.0001, start + 0.125);
+
+      osc.connect(gain);
+      gain.connect(this.masterGain);
+      osc.start(start);
+      osc.stop(start + 0.135);
+    });
+
+    if (isHigh) {
+      this._playMiniSparkle(now + 0.08);
+    }
+  }
+
+  /**
+   * 「ふ〜っ！」冷ましクリア音（Game 6）
+   * @param {boolean} isHigh true のときしっかり吹けた（30点）
+   */
+  playBlowClear(isHigh = false) {
+    if (!this._canPlay()) return;
+    const ctx = this.ctx;
+    const now = ctx.currentTime;
+
+    if (this.noiseBuffer) {
+      const noise = ctx.createBufferSource();
+      noise.buffer = this.noiseBuffer;
+      const filter = ctx.createBiquadFilter();
+      filter.type = 'bandpass';
+      filter.frequency.setValueAtTime(650, now);
+      filter.frequency.exponentialRampToValueAtTime(1600, now + 0.18);
+      filter.Q.setValueAtTime(1.8, now);
+
+      const nGain = ctx.createGain();
+      nGain.gain.setValueAtTime(0.0001, now);
+      nGain.gain.linearRampToValueAtTime(0.16, now + 0.03);
+      nGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.22);
+
+      noise.connect(filter);
+      filter.connect(nGain);
+      nGain.connect(this.masterGain);
+      noise.start(now);
+      noise.stop(now + 0.24);
+    }
+
+    const notes = isHigh
+      ? [783.99, 1046.5, 1318.51]
+      : [659.25, 987.77];
+    notes.forEach((freq, idx) => {
+      const start = now + 0.04 + idx * 0.055;
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(freq, start);
+      gain.gain.setValueAtTime(0.0001, start);
+      gain.gain.linearRampToValueAtTime(0.16, start + 0.01);
+      gain.gain.exponentialRampToValueAtTime(0.0001, start + 0.22);
+      osc.connect(gain);
+      gain.connect(this.masterGain);
+      osc.start(start);
+      osc.stop(start + 0.24);
+    });
+  }
+
+  /**
+   * 「おいし〜い！」にっこり笑顔チャイム（Game 6）
+   * @param {boolean} isHigh true のとき満面の笑顔（30点）
+   */
+  playSmileChime(isHigh = false) {
+    if (!this._canPlay()) return;
+    const ctx = this.ctx;
+    const now = ctx.currentTime;
+    const notes = isHigh
+      ? [523.25, 659.25, 783.99, 1046.5, 1318.51]
+      : [523.25, 659.25, 783.99];
+    notes.forEach((freq, idx) => {
+      const start = now + idx * 0.05;
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(freq, start);
+      gain.gain.setValueAtTime(0.0001, start);
+      gain.gain.linearRampToValueAtTime(isHigh ? 0.18 : 0.16, start + 0.012);
+      gain.gain.exponentialRampToValueAtTime(0.0001, start + 0.3);
+      osc.connect(gain);
+      gain.connect(this.masterGain);
+      osc.start(start);
+      osc.stop(start + 0.32);
+    });
+  }
+
+  _playMiniSparkle(startTime) {
+    const ctx = this.ctx;
+    [1046.5, 1318.5, 1568.0].forEach((freq, idx) => {
+      const start = startTime + idx * 0.04;
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(freq, start);
+      gain.gain.setValueAtTime(0.0001, start);
+      gain.gain.linearRampToValueAtTime(0.12, start + 0.01);
+      gain.gain.exponentialRampToValueAtTime(0.0001, start + 0.22);
+      osc.connect(gain);
+      gain.connect(this.masterGain);
+      osc.start(start);
+      osc.stop(start + 0.24);
+    });
+  }
+
+  /**
+   * ロケット発射音（Game 3: ロケット立ち上がり）
+   * @param {1 | 2 | 3} tier 到達高さティア
+   * @param {0 | 1 | 2} speedLevel 立ち上がり速度レベル
+   */
+  playRocketLaunch(tier = 2, speedLevel = 0) {
+    if (!this._canPlay()) return;
+    const ctx = this.ctx;
+    const now = ctx.currentTime;
+    const intensity = Math.min(1.3, 0.72 + tier * 0.14 + speedLevel * 0.16);
+
+    // 噴射ノイズ「ゴォーッ！」
+    if (this.noiseBuffer) {
+      const noise = ctx.createBufferSource();
+      noise.buffer = this.noiseBuffer;
+
+      const filter = ctx.createBiquadFilter();
+      filter.type = 'lowpass';
+      filter.frequency.setValueAtTime(340, now);
+      filter.frequency.exponentialRampToValueAtTime(1100 + speedLevel * 350, now + 0.14);
+      filter.frequency.exponentialRampToValueAtTime(280, now + 0.42);
+
+      const nGain = ctx.createGain();
+      nGain.gain.setValueAtTime(0.0001, now);
+      nGain.gain.linearRampToValueAtTime(0.2 * intensity, now + 0.04);
+      nGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.44);
+
+      noise.connect(filter);
+      filter.connect(nGain);
+      nGain.connect(this.masterGain);
+      noise.start(now);
+      noise.stop(now + 0.46);
+    }
+
+    // 達成チャイム（高さ＋勢いで音が豪華に）
+    const noteSets = {
+      1: [523.25, 659.25],
+      2: [659.25, 880.0],
+      3: [783.99, 1046.5, 1318.51]
+    };
+    const notes = noteSets[tier] || noteSets[2];
+    notes.forEach((freq, idx) => {
+      const start = now + 0.03 + idx * 0.055;
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = speedLevel >= 2 || tier === 3 ? 'sine' : 'triangle';
+      osc.frequency.setValueAtTime(freq, start);
+      osc.frequency.exponentialRampToValueAtTime(freq * (1.06 + speedLevel * 0.04), start + 0.18);
+
+      gain.gain.setValueAtTime(0.0001, start);
+      gain.gain.linearRampToValueAtTime(0.18, start + 0.012);
+      gain.gain.exponentialRampToValueAtTime(0.0001, start + 0.28);
+
+      osc.connect(gain);
+      gain.connect(this.masterGain);
+      osc.start(start);
+      osc.stop(start + 0.3);
+    });
+  }
 }
