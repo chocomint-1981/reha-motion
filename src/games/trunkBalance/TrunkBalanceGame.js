@@ -131,10 +131,11 @@ export class TrunkBalanceGame extends BaseGame {
     this.neutralX = null;
 
     const base = Math.min(viewport.width, viewport.height);
+    const speedMult = this._getSpeedMultiplier();
     for (const item of this.items) {
       const def = ITEM_TYPES[item.type];
       item.radius = this._clampRadius(base * def.radiusFactor, def.id);
-      item.speed = Math.max(95, viewport.height * def.speedFactor);
+      item.speed = Math.max(80, viewport.height * def.speedFactor * speedMult);
       item.x = Math.min(
         Math.max(item.x, item.radius + 20),
         Math.max(item.radius + 20, viewport.width - item.radius - 20)
@@ -172,7 +173,12 @@ export class TrunkBalanceGame extends BaseGame {
   }
 
   _getGain() {
-    return this.settings.sensitivity === 'gentle' ? 2.6 : 1.75;
+    // 反応感度はやさしめ固定
+    return 2.6;
+  }
+
+  _getSpeedMultiplier() {
+    return this.settings.difficulty === 'hard' ? 1.35 : 0.85;
   }
 
   _updateBasketPosition(dt, inputState, viewport) {
@@ -269,7 +275,9 @@ export class TrunkBalanceGame extends BaseGame {
       x,
       y: topHudHeight - radius * 0.3,
       radius,
-      speed: Math.max(95, H * def.speedFactor) * (0.94 + Math.random() * 0.14),
+      speed:
+        Math.max(80, H * def.speedFactor * this._getSpeedMultiplier()) *
+        (0.94 + Math.random() * 0.14),
       swayPhase: Math.random() * Math.PI * 2,
       swaySpeed: 1.8 + Math.random() * 1.1,
       swayAmp: def.isObstacle ? 5 : 8,
@@ -290,7 +298,10 @@ export class TrunkBalanceGame extends BaseGame {
     this.spawnTimer -= dt;
     if (this.items.length < MAX_ITEMS && this.spawnTimer <= 0) {
       this._spawnItem(viewport);
-      this.spawnTimer = 1.05 + Math.random() * 0.35;
+      this.spawnTimer =
+        this.settings.difficulty === 'hard'
+          ? 0.88 + Math.random() * 0.28
+          : 1.15 + Math.random() * 0.32;
     }
 
     const basketTop = this.basketY - this.basketH * 0.5;

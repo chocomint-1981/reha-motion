@@ -57,7 +57,7 @@ export const GAME_CATALOG = [
     defaultSettings: {
       duration: 30,
       obstacles: true,
-      sensitivity: 'gentle'
+      difficulty: 'easy'
     },
     settingsSchema: [
       {
@@ -77,11 +77,11 @@ export const GAME_CATALOG = [
         ]
       },
       {
-        key: 'sensitivity',
-        label: '反応感度',
+        key: 'difficulty',
+        label: '難易度',
         options: [
-          { value: 'gentle', label: 'やさしめ', sub: '少しの傾きで端まで届く' },
-          { value: 'normal', label: 'ふつう', sub: 'しっかり体を傾けて動かす' }
+          { value: 'easy', label: 'やさしい', sub: '果物がゆっくり落ちてくる' },
+          { value: 'hard', label: 'むずかしい', sub: '果物が少し速く落ちてくる' }
         ]
       }
     ],
