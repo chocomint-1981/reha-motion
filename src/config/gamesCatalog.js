@@ -1,9 +1,9 @@
-import { MoleWhackGame } from '../games/moleWhack/MoleWhackGame.js?v=1.0.0';
-import { SkyFlightGame } from '../games/skyFlight/SkyFlightGame.js?v=1.0.0';
-import { SitToStandGame } from '../games/sitToStand/SitToStandGame.js?v=1.0.0';
-import { PlateTowerGame } from '../games/plateTower/PlateTowerGame.js?v=1.0.0';
-import { BentoPackingGame } from '../games/bentoPacking/BentoPackingGame.js?v=1.0.0';
-import { MoguMoguGame } from '../games/moguMogu/MoguMoguGame.js?v=1.0.0';
+import { MoleWhackGame } from '../games/moleWhack/MoleWhackGame.js?v=1.0.1';
+import { SkyFlightGame } from '../games/skyFlight/SkyFlightGame.js?v=1.0.1';
+import { SitToStandGame } from '../games/sitToStand/SitToStandGame.js?v=1.0.1';
+import { PlateTowerGame } from '../games/plateTower/PlateTowerGame.js?v=1.0.1';
+import { BentoPackingGame } from '../games/bentoPacking/BentoPackingGame.js?v=1.0.1';
+import { MoguMoguGame } from '../games/moguMogu/MoguMoguGame.js?v=1.0.1';
 
 /**
  * 拡張可能なゲームカタログ

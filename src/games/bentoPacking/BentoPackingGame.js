@@ -1,11 +1,11 @@
-import { BaseGame } from '../../core/baseGame.js?v=1.0.0';
+import { BaseGame } from '../../core/baseGame.js?v=1.0.1';
 import {
   analyzeHand,
   drawRoundRect,
   PINCH_FINGER_LIST,
   PINCH_FINGERS,
   renderHandOverlay
-} from '../../core/handGestureUtils.js?v=1.0.0';
+} from '../../core/handGestureUtils.js?v=1.0.1';
 
 const LARGE_FOODS = [
   { id: 'onigiri', name: 'おにぎり', emoji: '🍙', size: 'large', points: 10, color: '#334155', bg: '#f8fafc' },

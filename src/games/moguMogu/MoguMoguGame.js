@@ -1,6 +1,6 @@
-import { BaseGame } from '../../core/baseGame.js?v=1.0.0';
-import { MOUTH_OUTER_LOOP } from '../../core/faceDetector.js?v=1.0.0';
-import { drawRoundRect } from '../../core/handGestureUtils.js?v=1.0.0';
+import { BaseGame } from '../../core/baseGame.js?v=1.0.1';
+import { MOUTH_OUTER_LOOP } from '../../core/faceDetector.js?v=1.0.1';
+import { drawRoundRect } from '../../core/handGestureUtils.js?v=1.0.1';
 
 const HOLD_CLEAR_SEC = 0.25;
 const CLEAR_AFTERGLOW_SEC = 0.56;

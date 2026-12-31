@@ -1,13 +1,13 @@
-import { GAME_CATALOG } from './config/gamesCatalog.js?v=1.0.0';
-import { AudioManager } from './core/audioManager.js?v=1.0.0';
-import { CameraManager } from './core/cameraManager.js?v=1.0.0';
-import { VisionModelManager } from './core/visionModelManager.js?v=1.0.0';
-import { ScreenManager } from './core/screenManager.js?v=1.0.0';
-import { GameEngine } from './core/gameEngine.js?v=1.0.0';
-import { PostureChecker } from './tools/postureChecker.js?v=1.0.0';
-import { renderMenuView } from './ui/menuView.js?v=1.0.0';
-import { SettingsView } from './ui/settingsView.js?v=1.0.0';
-import { ResultView } from './ui/resultView.js?v=1.0.0';
+import { GAME_CATALOG } from './config/gamesCatalog.js?v=1.0.1';
+import { AudioManager } from './core/audioManager.js?v=1.0.1';
+import { CameraManager } from './core/cameraManager.js?v=1.0.1';
+import { VisionModelManager } from './core/visionModelManager.js?v=1.0.1';
+import { ScreenManager } from './core/screenManager.js?v=1.0.1';
+import { GameEngine } from './core/gameEngine.js?v=1.0.1';
+import { PostureChecker } from './tools/postureChecker.js?v=1.0.1';
+import { renderMenuView } from './ui/menuView.js?v=1.0.1';
+import { SettingsView } from './ui/settingsView.js?v=1.0.1';
+import { ResultView } from './ui/resultView.js?v=1.0.1';
 
 function bootstrap() {
   const audioManager = new AudioManager();

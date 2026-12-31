@@ -1,5 +1,5 @@
-import { LANDMARKS as LM } from '../core/poseDetector.js?v=1.0.0';
-import { drawRoundRect } from '../core/handGestureUtils.js?v=1.0.0';
+import { LANDMARKS as LM } from '../core/poseDetector.js?v=1.0.1';
+import { drawRoundRect } from '../core/handGestureUtils.js?v=1.0.1';
 
 const RANK_COLORS = {
   good: '#10b981',

@@ -1,6 +1,6 @@
-import { PoseDetector } from './poseDetector.js?v=1.0.0';
-import { HandDetector } from './handDetector.js?v=1.0.0';
-import { FaceDetector } from './faceDetector.js?v=1.0.0';
+import { PoseDetector } from './poseDetector.js?v=1.0.1';
+import { HandDetector } from './handDetector.js?v=1.0.1';
+import { FaceDetector } from './faceDetector.js?v=1.0.1';
 
 /**
  * AI ビジョンモデル切り替えマネージャー

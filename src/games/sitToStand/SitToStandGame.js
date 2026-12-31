@@ -1,5 +1,5 @@
-import { BaseGame } from '../../core/baseGame.js?v=1.0.0';
-import { drawRoundRect } from '../../core/handGestureUtils.js?v=1.0.0';
+import { BaseGame } from '../../core/baseGame.js?v=1.0.1';
+import { drawRoundRect } from '../../core/handGestureUtils.js?v=1.0.1';
 
 const HEIGHT_PRESETS = {
   low: {
@@ -679,7 +679,6 @@ export class SitToStandGame extends BaseGame {
     ctx.restore(); // clip 終了
 
     // 上部高度表示ボックス
-    const cx = shaft.x + shaft.w * 0.5;
     ctx.fillStyle = 'rgba(15, 23, 42, 0.72)';
     ctx.beginPath();
     drawRoundRect(ctx, shaft.x + 10, shaft.y + 10, shaft.w - 20, 74, 14);

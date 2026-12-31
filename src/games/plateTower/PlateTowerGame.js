@@ -1,11 +1,11 @@
-import { BaseGame } from '../../core/baseGame.js?v=1.0.0';
+import { BaseGame } from '../../core/baseGame.js?v=1.0.1';
 import {
   analyzeHand,
   drawRoundRect,
   PINCH_FINGER_LIST,
   PINCH_FINGERS,
   renderHandOverlay
-} from '../../core/handGestureUtils.js?v=1.0.0';
+} from '../../core/handGestureUtils.js?v=1.0.1';
 
 const LARGE_ITEMS = [
   { id: 'apple', name: 'リンゴ', emoji: '🍎', size: 'large', width: 96, height: 50, points: 10, softBonus: 5, color: '#ef4444', bg: '#fee2e2' },

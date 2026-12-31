@@ -1,5 +1,5 @@
-import { BaseGame } from '../../core/baseGame.js?v=1.0.0';
-import { drawRoundRect } from '../../core/handGestureUtils.js?v=1.0.0';
+import { BaseGame } from '../../core/baseGame.js?v=1.0.1';
+import { drawRoundRect } from '../../core/handGestureUtils.js?v=1.0.1';
 
 const COURSE_CONFIG = {
   short: {
