@@ -1,4 +1,4 @@
-import { BaseGame } from '../../core/baseGame.js?v=0.3.1';
+import { BaseGame } from '../../core/baseGame.js?v=0.4.0';
 
 const ITEM_TYPES = {
   apple: {

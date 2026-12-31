@@ -1,13 +1,65 @@
+const VOLUME_STORAGE_KEY = 'reha-motion-volume';
+const MUTED_STORAGE_KEY = 'reha-motion-muted';
+
 /**
  * Web Audio API を使った効果音マネージャー
  * - 外部音声ファイル不要
+ * - マスターゲインで全5ゲームの音量を一括調整（localStorage で永続化）
  * - iPad Safari 対策として最初のタップ時に AudioContext をアンロックする
  */
 export class AudioManager {
   constructor() {
     this.ctx = null;
+    this.masterGain = null;
     this.muted = false;
+    this.volume = 0.8;
+    this.lastNonZeroVolume = 0.8;
     this.noiseBuffer = null;
+
+    this._loadSettings();
+  }
+
+  _loadSettings() {
+    try {
+      const savedVol = window.localStorage?.getItem(VOLUME_STORAGE_KEY);
+      if (savedVol !== null) {
+        const parsed = Number(savedVol);
+        if (Number.isFinite(parsed) && parsed >= 0 && parsed <= 1) {
+          this.volume = parsed;
+          if (parsed > 0) {
+            this.lastNonZeroVolume = parsed;
+          }
+        }
+      }
+      const savedMuted = window.localStorage?.getItem(MUTED_STORAGE_KEY);
+      if (savedMuted !== null) {
+        this.muted = savedMuted === 'true';
+      }
+      if (this.volume === 0) {
+        this.muted = true;
+      }
+    } catch {
+      // localStorage が使えない環境は無視
+    }
+  }
+
+  _persistSettings() {
+    try {
+      window.localStorage?.setItem(VOLUME_STORAGE_KEY, String(this.volume));
+      window.localStorage?.setItem(MUTED_STORAGE_KEY, String(this.muted));
+    } catch {
+      // 無視
+    }
+  }
+
+  _applyMasterGain() {
+    if (!this.masterGain || !this.ctx) return;
+    const target = this.muted ? 0 : this.volume;
+    try {
+      this.masterGain.gain.setTargetAtTime(target, this.ctx.currentTime, 0.015);
+    } catch {
+      this.masterGain.gain.value = target;
+    }
   }
 
   _configureAudioSession() {
@@ -24,12 +76,16 @@ export class AudioManager {
     this._configureAudioSession();
     if (this.ctx && this.ctx.state === 'closed') {
       this.ctx = null;
+      this.masterGain = null;
       this.noiseBuffer = null;
     }
     if (!this.ctx) {
       const AudioCtx = window.AudioContext || window.webkitAudioContext;
       if (!AudioCtx) return null;
       this.ctx = new AudioCtx();
+      this.masterGain = this.ctx.createGain();
+      this.masterGain.gain.value = this.muted ? 0 : this.volume;
+      this.masterGain.connect(this.ctx.destination);
       this.ctx.addEventListener('statechange', () => {
         if (!this.muted && this.ctx && (this.ctx.state === 'interrupted' || this.ctx.state === 'suspended')) {
           this.ctx.resume().catch(() => {});
@@ -79,23 +135,56 @@ export class AudioManager {
     }
   }
 
+  getVolume() {
+    return this.volume;
+  }
+
+  setVolume(value) {
+    const clamped = Math.max(0, Math.min(1, Number(value)));
+    if (!Number.isFinite(clamped)) return this.volume;
+    this.volume = clamped;
+    if (clamped > 0) {
+      this.lastNonZeroVolume = clamped;
+      this.muted = false;
+    } else {
+      this.muted = true;
+    }
+    this._applyMasterGain();
+    this._persistSettings();
+    return this.volume;
+  }
+
   setMuted(muted) {
     this.muted = Boolean(muted);
+    if (!this.muted && this.volume === 0) {
+      this.volume = this.lastNonZeroVolume > 0 ? this.lastNonZeroVolume : 0.8;
+    }
+    this._applyMasterGain();
+    this._persistSettings();
   }
 
   isMuted() {
-    return this.muted;
+    return this.muted || this.volume <= 0;
   }
 
   toggleMute() {
-    this.muted = !this.muted;
-    return this.muted;
+    if (this.isMuted()) {
+      this.muted = false;
+      if (this.volume === 0) {
+        this.volume = this.lastNonZeroVolume > 0 ? this.lastNonZeroVolume : 0.8;
+      }
+    } else {
+      this.muted = true;
+    }
+    this._applyMasterGain();
+    this._persistSettings();
+    return this.isMuted();
   }
 
   _canPlay() {
-    if (this.muted) return false;
+    if (this.muted || this.volume <= 0) return false;
     const ctx = this._ensureContext();
-    if (!ctx) return false;
+    if (!ctx || !this.masterGain) return false;
     if (ctx.state !== 'running') {
       // iPad Safari の suspended / interrupted の両方を復帰させる
       ctx.resume().catch(() => {});
@@ -119,7 +208,7 @@ export class AudioManager {
     gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.055);
 
     osc.connect(gain);
-    gain.connect(ctx.destination);
+    gain.connect(this.masterGain);
     osc.start(now);
     osc.stop(now + 0.06);
   }
@@ -141,7 +230,7 @@ export class AudioManager {
     gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.16);
 
     osc.connect(gain);
-    gain.connect(ctx.destination);
+    gain.connect(this.masterGain);
     osc.start(now);
     osc.stop(now + 0.18);
   }
@@ -167,7 +256,7 @@ export class AudioManager {
       gain.gain.exponentialRampToValueAtTime(0.0001, start + note.dur);
 
       osc.connect(gain);
-      gain.connect(ctx.destination);
+      gain.connect(this.masterGain);
       osc.start(start);
       osc.stop(start + note.dur + 0.02);
     }
@@ -202,7 +291,7 @@ export class AudioManager {
     oscGain.gain.exponentialRampToValueAtTime(0.0001, now + p.dur);
 
     osc.connect(oscGain);
-    oscGain.connect(ctx.destination);
+    oscGain.connect(this.masterGain);
     osc.start(now);
     osc.stop(now + p.dur + 0.02);
 
@@ -223,7 +312,7 @@ export class AudioManager {
 
       noise.connect(filter);
       filter.connect(nGain);
-      nGain.connect(ctx.destination);
+      nGain.connect(this.masterGain);
       noise.start(now);
       noise.stop(now + 0.085);
     }
@@ -266,7 +355,7 @@ export class AudioManager {
       osc.connect(gain);
       harmonic.connect(harmGain);
       harmGain.connect(gain);
-      gain.connect(ctx.destination);
+      gain.connect(this.masterGain);
 
       osc.start(start);
       harmonic.start(start);
@@ -299,7 +388,7 @@ export class AudioManager {
       gain.gain.exponentialRampToValueAtTime(0.0001, start + note.dur);
 
       osc.connect(gain);
-      gain.connect(ctx.destination);
+      gain.connect(this.masterGain);
       osc.start(start);
       osc.stop(start + note.dur + 0.04);
     }
@@ -334,7 +423,7 @@ export class AudioManager {
       gain.gain.exponentialRampToValueAtTime(0.0001, start + dur);
 
       osc.connect(gain);
-      gain.connect(ctx.destination);
+      gain.connect(this.masterGain);
       osc.start(start);
       osc.stop(start + dur + 0.02);
     });
@@ -352,11 +441,11 @@ export class AudioManager {
     filter.type = 'lowpass';
     filter.frequency.setValueAtTime(520, now);
 
-    const masterGain = ctx.createGain();
-    masterGain.gain.setValueAtTime(0.0001, now);
-    masterGain.gain.linearRampToValueAtTime(0.2, now + 0.015);
-    masterGain.gain.setValueAtTime(0.18, now + 0.18);
-    masterGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.27);
+    const buzzGain = ctx.createGain();
+    buzzGain.gain.setValueAtTime(0.0001, now);
+    buzzGain.gain.linearRampToValueAtTime(0.2, now + 0.015);
+    buzzGain.gain.setValueAtTime(0.18, now + 0.18);
+    buzzGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.27);
 
     const osc1 = ctx.createOscillator();
     osc1.type = 'sawtooth';
@@ -370,8 +459,8 @@ export class AudioManager {
 
     osc1.connect(filter);
     osc2.connect(filter);
-    filter.connect(masterGain);
-    masterGain.connect(ctx.destination);
+    filter.connect(buzzGain);
+    buzzGain.connect(this.masterGain);
 
     osc1.start(now);
     osc2.start(now);
@@ -423,7 +512,7 @@ export class AudioManager {
       gain.gain.exponentialRampToValueAtTime(0.0001, start + note.dur);
 
       osc.connect(gain);
-      gain.connect(ctx.destination);
+      gain.connect(this.masterGain);
       osc.start(start);
       osc.stop(start + note.dur + 0.03);
     }
@@ -453,7 +542,7 @@ export class AudioManager {
       gain.gain.exponentialRampToValueAtTime(0.0001, start + note.dur);
 
       osc.connect(gain);
-      gain.connect(ctx.destination);
+      gain.connect(this.masterGain);
       osc.start(start);
       osc.stop(start + note.dur + 0.02);
     }
@@ -491,7 +580,7 @@ export class AudioManager {
       gain.gain.exponentialRampToValueAtTime(0.0001, start + note.dur);
 
       osc.connect(gain);
-      gain.connect(ctx.destination);
+      gain.connect(this.masterGain);
       osc.start(start);
       osc.stop(start + note.dur + 0.03);
     }

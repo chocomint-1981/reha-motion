@@ -11,7 +11,7 @@ export class BaseGame {
   }
 
   /**
-   * このゲームが必要とする AI モデル種別（'pose' | 'hand'）
+   * このゲームが必要とする AI モデル種別（'pose' | 'hand' | 'face'）
    */
   getRequiredModel() {
     return 'pose';

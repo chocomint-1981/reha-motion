@@ -10,7 +10,7 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="format-detection" content="telephone=no" />
   <title>リハモーション（仮）</title>
-  <link rel="stylesheet" href="./styles/main.css?v=0.3.1" />
+  <link rel="stylesheet" href="./styles/main.css?v=0.4.0" />
 </head>
 <body>
   <div id="app" class="app-shell">
@@ -24,22 +24,30 @@
             <p class="brand-caption">からだを楽しく動かす体感リハビリゲーム</p>
           </div>
         </div>
-        <button
-          id="btn-sound-toggle"
-          type="button"
-          class="btn-pill btn-sound"
-          aria-pressed="false"
-          aria-label="効果音のオン・オフを切り替え"
-        >
-          <span class="btn-sound-icon" aria-hidden="true">🔊</span>
-          <span class="btn-sound-label">音あり</span>
-        </button>
+        <div class="volume-control" role="group" aria-label="音量調整">
+          <button
+            id="btn-sound-toggle"
+            type="button"
+            class="volume-mute-btn"
+            data-volume-mute
+            aria-pressed="false"
+            aria-label="効果音のオン・オフを切り替え"
+          >
+            <span class="btn-sound-icon" aria-hidden="true">🔊</span>
+          </button>
+          <input
+            type="range"
+            class="volume-slider"
+            data-volume-slider
+            min="0"
+            max="100"
+            step="5"
+            value="80"
+            aria-label="効果音の音量"
+          />
+          <span class="volume-label" data-volume-label>80%</span>
+        </div>
       </header>
-
-      <div class="privacy-banner" role="note">
-        <span aria-hidden="true">🔒</span>
-        <span>カメラ映像は端末内のみで処理され、外部送信・保存は一切されません</span>
-      </div>
 
       <main class="menu-main">
         <h2 class="section-heading">あそぶゲームを選んでください</h2>
@@ -47,22 +55,50 @@
       </main>
 
       <footer class="menu-footer">
-        <span>iPad（横画面）・PCブラウザ対応 · v0.3.1</span>
+        <p class="privacy-note" role="note">
+          <span aria-hidden="true">🔒</span>
+          <span>カメラ映像は端末内のみで処理され、外部に保存・送信されません</span>
+        </p>
+        <span class="version-note">iPad（横画面）・PCブラウザ対応 · v0.4.0</span>
       </footer>
     </section>
 
     <!-- 2. 開始前設定画面 -->
     <section id="screen-settings" class="screen screen-settings" aria-label="ゲーム設定">
       <header class="settings-header">
-        <button id="btn-settings-back" type="button" class="btn-pill btn-secondary">
-          ← メニューへ戻る
-        </button>
-        <div class="settings-title-wrap">
-          <span id="settings-game-icon" class="settings-game-icon" aria-hidden="true">🎈</span>
-          <div>
-            <h1 id="settings-game-title" class="settings-title">風船タッチ</h1>
-            <p id="settings-game-desc" class="settings-desc">うかぶ風船に手を伸ばしてタッチしよう</p>
+        <div class="settings-header-left">
+          <button id="btn-settings-back" type="button" class="btn-pill btn-secondary">
+            ← メニューへ戻る
+          </button>
+          <div class="settings-title-wrap">
+            <span id="settings-game-icon" class="settings-game-icon" aria-hidden="true">🎈</span>
+            <div>
+              <h1 id="settings-game-title" class="settings-title">風船タッチ</h1>
+              <p id="settings-game-desc" class="settings-desc">うかぶ風船に手を伸ばしてタッチしよう</p>
+            </div>
           </div>
+        </div>
+        <div class="volume-control" role="group" aria-label="音量調整">
+          <button
+            type="button"
+            class="volume-mute-btn"
+            data-volume-mute
+            aria-pressed="false"
+            aria-label="効果音のオン・オフを切り替え"
+          >
+            <span class="btn-sound-icon" aria-hidden="true">🔊</span>
+          </button>
+          <input
+            type="range"
+            class="volume-slider"
+            data-volume-slider
+            min="0"
+            max="100"
+            step="5"
+            value="80"
+            aria-label="効果音の音量"
+          />
+          <span class="volume-label" data-volume-label>80%</span>
         </div>
       </header>
 
@@ -104,15 +140,28 @@
           </div>
         </div>
         <div class="hud-actions">
-          <button
-            id="btn-play-sound"
-            type="button"
-            class="btn-hud-sound"
-            aria-pressed="false"
-            aria-label="効果音のオン・オフを切り替え"
-          >
-            <span class="btn-sound-icon" aria-hidden="true">🔊</span>
-          </button>
+          <div class="volume-control volume-control-hud" role="group" aria-label="音量調整">
+            <button
+              id="btn-play-sound"
+              type="button"
+              class="volume-mute-btn"
+              data-volume-mute
+              aria-pressed="false"
+              aria-label="効果音のオン・オフを切り替え"
+            >
+              <span class="btn-sound-icon" aria-hidden="true">🔊</span>
+            </button>
+            <input
+              type="range"
+              class="volume-slider"
+              data-volume-slider
+              min="0"
+              max="100"
+              step="5"
+              value="80"
+              aria-label="効果音の音量"
+            />
+          </div>
           <button id="btn-abort-game" type="button" class="btn-abort">
             おわる（中断）
           </button>
@@ -167,6 +216,30 @@
 
     <!-- 4. リザルト画面 -->
     <section id="screen-result" class="screen screen-result" aria-label="結果画面">
+      <div class="result-volume-wrap">
+        <div class="volume-control" role="group" aria-label="音量調整">
+          <button
+            type="button"
+            class="volume-mute-btn"
+            data-volume-mute
+            aria-pressed="false"
+            aria-label="効果音のオン・オフを切り替え"
+          >
+            <span class="btn-sound-icon" aria-hidden="true">🔊</span>
+          </button>
+          <input
+            type="range"
+            class="volume-slider"
+            data-volume-slider
+            min="0"
+            max="100"
+            step="5"
+            value="80"
+            aria-label="効果音の音量"
+          />
+          <span class="volume-label" data-volume-label>80%</span>
+        </div>
+      </div>
       <main class="result-card">
         <div class="result-icon" aria-hidden="true">🎉</div>
         <h1 id="result-title" class="result-title">おつかれさまでした！</h1>
@@ -197,6 +270,6 @@
     </section>
   </div>
 
-  <script type="module" src="./src/main.js?v=0.3.1"></script>
+  <script type="module" src="./src/main.js?v=0.4.0"></script>
 </body>
 </html>

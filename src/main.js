@@ -1,12 +1,12 @@
-import { GAME_CATALOG } from './config/gamesCatalog.js?v=0.3.1';
-import { AudioManager } from './core/audioManager.js?v=0.3.1';
-import { CameraManager } from './core/cameraManager.js?v=0.3.1';
-import { VisionModelManager } from './core/visionModelManager.js?v=0.3.1';
-import { ScreenManager } from './core/screenManager.js?v=0.3.1';
-import { GameEngine } from './core/gameEngine.js?v=0.3.1';
-import { renderMenuView } from './ui/menuView.js?v=0.3.1';
-import { SettingsView } from './ui/settingsView.js?v=0.3.1';
-import { ResultView } from './ui/resultView.js?v=0.3.1';
+import { GAME_CATALOG } from './config/gamesCatalog.js?v=0.4.0';
+import { AudioManager } from './core/audioManager.js?v=0.4.0';
+import { CameraManager } from './core/cameraManager.js?v=0.4.0';
+import { VisionModelManager } from './core/visionModelManager.js?v=0.4.0';
+import { ScreenManager } from './core/screenManager.js?v=0.4.0';
+import { GameEngine } from './core/gameEngine.js?v=0.4.0';
+import { renderMenuView } from './ui/menuView.js?v=0.4.0';
+import { SettingsView } from './ui/settingsView.js?v=0.4.0';
+import { ResultView } from './ui/resultView.js?v=0.4.0';
 
 function bootstrap() {
   const audioManager = new AudioManager();
@@ -28,32 +28,58 @@ function bootstrap() {
     }
   });
 
-  // サウンド切替ボタン（メニュー画面 & プレイ画面HUD の両方を同期）
-  const soundToggleBtn = document.getElementById('btn-sound-toggle');
-  const playSoundBtn = document.getElementById('btn-play-sound');
-  const syncSoundButton = () => {
-    const muted = audioManager.isMuted();
-    const icon = muted ? '🔇' : '🔊';
-    soundToggleBtn.setAttribute('aria-pressed', String(muted));
-    soundToggleBtn.querySelector('.btn-sound-icon').textContent = icon;
-    soundToggleBtn.querySelector('.btn-sound-label').textContent = muted ? '音なし' : '音あり';
+  // 音量スライダー＆ミュートボタン（全画面・全5ゲームで一括同期）
+  const muteButtons = Array.from(document.querySelectorAll('[data-volume-mute]'));
+  const volumeSliders = Array.from(document.querySelectorAll('[data-volume-slider]'));
+  const volumeLabels = Array.from(document.querySelectorAll('[data-volume-label]'));
 
-    if (playSoundBtn) {
-      playSoundBtn.setAttribute('aria-pressed', String(muted));
-      playSoundBtn.querySelector('.btn-sound-icon').textContent = icon;
+  const syncVolumeUI = () => {
+    const muted = audioManager.isMuted();
+    const volPct = Math.round((muted ? 0 : audioManager.getVolume()) * 100);
+    const icon = muted || volPct === 0 ? '🔇' : volPct < 50 ? '🔉' : '🔊';
+    const text = muted ? '消音' : `${volPct}%`;
+
+    for (const btn of muteButtons) {
+      btn.setAttribute('aria-pressed', String(muted));
+      const iconEl = btn.querySelector('.btn-sound-icon');
+      if (iconEl) iconEl.textContent = icon;
+    }
+
+    for (const slider of volumeSliders) {
+      slider.value = String(volPct);
+      slider.setAttribute('aria-valuetext', muted ? '消音' : `${volPct}パーセント`);
+    }
+
+    for (const label of volumeLabels) {
+      label.textContent = text;
     }
   };
+
   const handleSoundToggle = () => {
     audioManager.unlock();
     const muted = audioManager.toggleMute();
-    syncSoundButton();
+    syncVolumeUI();
     if (!muted) {
       audioManager.playUiTap();
     }
   };
-  soundToggleBtn.addEventListener('click', handleSoundToggle);
-  playSoundBtn?.addEventListener('click', handleSoundToggle);
-  syncSoundButton();
+
+  for (const btn of muteButtons) {
+    btn.addEventListener('click', handleSoundToggle);
+  }
+  for (const slider of volumeSliders) {
+    slider.addEventListener('input', () => {
+      audioManager.unlock();
+      audioManager.setVolume(Number(slider.value) / 100);
+      syncVolumeUI();
+    });
+    slider.addEventListener('change', () => {
+      if (!audioManager.isMuted()) {
+        audioManager.playUiTap();
+      }
+    });
+  }
+  syncVolumeUI();
 
   let selectedGameDef = GAME_CATALOG[0];
   let lastSettings = { ...(selectedGameDef.defaultSettings || {}) };

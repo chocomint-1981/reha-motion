@@ -1,4 +1,4 @@
-import { LANDMARKS } from './poseDetector.js?v=0.3.1';
+import { LANDMARKS } from './poseDetector.js?v=0.4.0';
 
 const COUNTDOWN_TOTAL_SEC = 3.7;
 
@@ -78,12 +78,13 @@ export class GameEngine {
     this.lastDisplayedSec = -1;
     this.lastFrameTime = 0;
 
-    this.pointer = { x: 0, y: 0, active: false };
+    this.pointer = { x: 0, y: 0, active: false, isDown: false };
     this.listenersAttached = false;
 
     this._handleResize = this._handleResize.bind(this);
     this._handlePointerMove = this._handlePointerMove.bind(this);
     this._handlePointerDown = this._handlePointerDown.bind(this);
+    this._handlePointerUp = this._handlePointerUp.bind(this);
     this._handlePointerLeave = this._handlePointerLeave.bind(this);
     this._handleDebugToggle = this._handleDebugToggle.bind(this);
     this._tick = this._tick.bind(this);
@@ -99,6 +100,8 @@ export class GameEngine {
     this.canvas.addEventListener('pointermove', this._handlePointerMove);
     this.canvas.addEventListener('pointerdown', this._handlePointerDown);
     this.canvas.addEventListener('pointerleave', this._handlePointerLeave);
+    window.addEventListener('pointerup', this._handlePointerUp);
+    window.addEventListener('pointercancel', this._handlePointerUp);
 
     this.debugToggleEl.addEventListener('change', this._handleDebugToggle);
   }
@@ -113,6 +116,8 @@ export class GameEngine {
     this.canvas.removeEventListener('pointermove', this._handlePointerMove);
     this.canvas.removeEventListener('pointerdown', this._handlePointerDown);
     this.canvas.removeEventListener('pointerleave', this._handlePointerLeave);
+    window.removeEventListener('pointerup', this._handlePointerUp);
+    window.removeEventListener('pointercancel', this._handlePointerUp);
 
     this.debugToggleEl.removeEventListener('change', this._handleDebugToggle);
   }
@@ -160,9 +165,14 @@ export class GameEngine {
     if (!this.isDebugMouse) return;
     this.audioManager.unlock();
     this._updatePointerFromEvent(event);
+    this.pointer.isDown = true;
     if (this.phase === 'playing') {
       this.activeGame?.onDebugClick?.(this.lastInputState, this.viewport);
     }
+  }
+
+  _handlePointerUp() {
+    this.pointer.isDown = false;
   }
 
   _handlePointerLeave() {
@@ -385,6 +395,7 @@ export class GameEngine {
 
     this.phase = 'idle';
     this.lastInputState = null;
+    this.pointer.isDown = false;
     this._detachListeners();
     this._clearPopups();
     this._hideOverlay();
@@ -544,7 +555,8 @@ export class GameEngine {
     const pointerState = {
       x: this.pointer.x,
       y: this.pointer.y,
-      active: this.pointer.active
+      active: this.pointer.active,
+      isDown: this.pointer.isDown
     };
 
     if (this.isDebugMouse) {
@@ -562,9 +574,38 @@ export class GameEngine {
         },
         body: null,
         handLandmarks: [],
+        face: null,
         pointer: pointerState,
         poseLandmarks: null,
         isDebugMouse: true,
+        now
+      };
+    }
+
+    if (this.activeModelType === 'face') {
+      const rawFace = this.visionModelManager.detect(this.video, now);
+      let face = null;
+      if (rawFace && rawFace.detected) {
+        const mappedLandmarks = rawFace.landmarks.map((lm) => ({
+          x: coverRect.offsetX + (1 - lm.x) * coverRect.drawW,
+          y: coverRect.offsetY + lm.y * coverRect.drawH,
+          z: lm.z ?? 0
+        }));
+        face = {
+          detected: true,
+          landmarks: mappedLandmarks,
+          blendshapes: rawFace.blendshapes
+        };
+      }
+
+      return {
+        hands: { left: null, right: null },
+        body: null,
+        handLandmarks: [],
+        face,
+        pointer: pointerState,
+        poseLandmarks: null,
+        isDebugMouse: false,
         now
       };
     }
@@ -585,6 +626,7 @@ export class GameEngine {
         hands: { left: null, right: null },
         body: null,
         handLandmarks: mappedHands,
+        face: null,
         pointer: pointerState,
         poseLandmarks: null,
         isDebugMouse: false,
@@ -598,6 +640,7 @@ export class GameEngine {
         hands: { left: null, right: null },
         body: null,
         handLandmarks: [],
+        face: null,
         pointer: pointerState,
         poseLandmarks: null,
         isDebugMouse: false,
@@ -648,6 +691,7 @@ export class GameEngine {
       },
       pointer: pointerState,
       handLandmarks: [],
+      face: null,
       poseLandmarks: mappedLandmarks,
       isDebugMouse: false,
       now
@@ -677,23 +721,41 @@ export class GameEngine {
     ctx.stroke();
     ctx.setLineDash([]);
 
-    // 薄い上半身シルエットガイド（カメラ使用時のみ）
+    // 薄いガイドシルエット（カメラ使用時のみ）
     if (!this.isDebugMouse) {
       const cx = W * 0.5;
-      const headY = frameY + frameH * 0.28;
-      const headR = Math.min(frameW, frameH) * 0.14;
       ctx.strokeStyle = 'rgba(255, 255, 255, 0.55)';
       ctx.lineWidth = 4;
 
-      ctx.beginPath();
-      ctx.arc(cx, headY, headR, 0, Math.PI * 2);
-      ctx.stroke();
+      if (this.activeModelType === 'face') {
+        const faceRx = Math.min(frameW, frameH) * 0.24;
+        const faceRy = Math.min(frameW, frameH) * 0.31;
+        const faceCy = frameY + frameH * 0.48;
 
-      ctx.beginPath();
-      ctx.moveTo(cx - headR * 2.2, frameY + frameH * 0.88);
-      ctx.quadraticCurveTo(cx - headR * 2.1, frameY + frameH * 0.48, cx, frameY + frameH * 0.47);
-      ctx.quadraticCurveTo(cx + headR * 2.1, frameY + frameH * 0.48, cx + headR * 2.2, frameY + frameH * 0.88);
-      ctx.stroke();
+        ctx.beginPath();
+        ctx.ellipse(cx, faceCy, faceRx, faceRy, 0, 0, Math.PI * 2);
+        ctx.stroke();
+
+        // 口元の軽いガイド線
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.42)';
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.arc(cx, faceCy + faceRy * 0.22, faceRx * 0.32, 0.15 * Math.PI, 0.85 * Math.PI);
+        ctx.stroke();
+      } else {
+        const headY = frameY + frameH * 0.28;
+        const headR = Math.min(frameW, frameH) * 0.14;
+
+        ctx.beginPath();
+        ctx.arc(cx, headY, headR, 0, Math.PI * 2);
+        ctx.stroke();
+
+        ctx.beginPath();
+        ctx.moveTo(cx - headR * 2.2, frameY + frameH * 0.88);
+        ctx.quadraticCurveTo(cx - headR * 2.1, frameY + frameH * 0.48, cx, frameY + frameH * 0.47);
+        ctx.quadraticCurveTo(cx + headR * 2.1, frameY + frameH * 0.48, cx + headR * 2.2, frameY + frameH * 0.88);
+        ctx.stroke();
+      }
     }
 
     // 案内メッセージピル

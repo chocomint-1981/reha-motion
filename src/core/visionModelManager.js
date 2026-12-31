@@ -1,5 +1,6 @@
-import { PoseDetector } from './poseDetector.js?v=0.3.1';
-import { HandDetector } from './handDetector.js?v=0.3.1';
+import { PoseDetector } from './poseDetector.js?v=0.4.0';
+import { HandDetector } from './handDetector.js?v=0.4.0';
+import { FaceDetector } from './faceDetector.js?v=0.4.0';
 
 /**
  * AI ビジョンモデル切り替えマネージャー
@@ -8,7 +9,7 @@ import { HandDetector } from './handDetector.js?v=0.3.1';
  */
 export class VisionModelManager {
   constructor() {
-    this.activeType = null; // 'pose' | 'hand' | null
+    this.activeType = null; // 'pose' | 'hand' | 'face' | null
     this.activeDetector = null;
     this.loadSeq = 0;
   }
@@ -18,7 +19,7 @@ export class VisionModelManager {
   }
 
   async acquire(modelType, onProgress) {
-    if (modelType !== 'pose' && modelType !== 'hand') {
+    if (modelType !== 'pose' && modelType !== 'hand' && modelType !== 'face') {
       throw new Error(`未対応のモデル種別です: ${modelType}`);
     }
 
@@ -39,7 +40,14 @@ export class VisionModelManager {
       if (mySeq !== this.loadSeq) return null;
     }
 
-    const detector = modelType === 'hand' ? new HandDetector() : new PoseDetector();
+    let detector;
+    if (modelType === 'hand') {
+      detector = new HandDetector();
+    } else if (modelType === 'face') {
+      detector = new FaceDetector();
+    } else {
+      detector = new PoseDetector();
+    }
     this.activeType = modelType;
     this.activeDetector = detector;
 

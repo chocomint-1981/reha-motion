@@ -1,7 +1,8 @@
-import { BalloonTouchGame } from '../games/balloonTouch/BalloonTouchGame.js?v=0.3.1';
-import { TrunkBalanceGame } from '../games/trunkBalance/TrunkBalanceGame.js?v=0.3.1';
-import { SitToStandGame } from '../games/sitToStand/SitToStandGame.js?v=0.3.1';
-import { FingerTrainingGame } from '../games/fingerTraining/FingerTrainingGame.js?v=0.3.1';
+import { BalloonTouchGame } from '../games/balloonTouch/BalloonTouchGame.js?v=0.4.0';
+import { TrunkBalanceGame } from '../games/trunkBalance/TrunkBalanceGame.js?v=0.4.0';
+import { SitToStandGame } from '../games/sitToStand/SitToStandGame.js?v=0.4.0';
+import { FingerTrainingGame } from '../games/fingerTraining/FingerTrainingGame.js?v=0.4.0';
+import { OralExerciseGame } from '../games/oralExercise/OralExerciseGame.js?v=0.4.0';
 
 /**
  * 拡張可能なゲームカタログ
@@ -166,10 +167,34 @@ export const GAME_CATALOG = [
   },
   {
     id: 'oral-exercise',
-    title: 'お口の体操',
-    subtitle: 'お口を大きく動かして嚥下・発声ケア',
+    title: 'お口の体操バルーン',
+    subtitle: '「あ・う・い」のお口で風船を大きく膨らませて割ろう',
     icon: '😊',
-    status: 'coming_soon'
+    status: 'ready',
+    visionModel: 'face',
+    defaultSettings: {
+      duration: 30,
+      strictness: 'easy'
+    },
+    settingsSchema: [
+      {
+        key: 'duration',
+        label: '制限時間',
+        options: [
+          { value: 30, label: '30秒', sub: 'おためし・軽め' },
+          { value: 60, label: '60秒', sub: 'しっかり運動' }
+        ]
+      },
+      {
+        key: 'strictness',
+        label: '判定の厳しさ',
+        options: [
+          { value: 'easy', label: 'やさしめ', sub: '無理なく膨らみやすい' },
+          { value: 'normal', label: 'ふつう', sub: 'しっかり動かして高得点' }
+        ]
+      }
+    ],
+    createGame: (context) => new OralExerciseGame(context)
   }
 ];
 
