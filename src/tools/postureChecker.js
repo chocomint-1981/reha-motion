@@ -1,5 +1,5 @@
-import { LANDMARKS as LM } from '../core/poseDetector.js?v=1.0.1';
-import { drawRoundRect } from '../core/handGestureUtils.js?v=1.0.1';
+import { LANDMARKS as LM } from '../core/poseDetector.js?v=1.0.7';
+import { drawRoundRect } from '../core/handGestureUtils.js?v=1.0.7';
 
 const RANK_COLORS = {
   good: '#10b981',
@@ -93,6 +93,7 @@ export class PostureChecker {
     resumeButton,
     nextSideButton,
     saveButton,
+    cameraToggleButton,
     statusOverlayElement,
     statusSpinnerElement,
     statusTextElement,
@@ -117,6 +118,7 @@ export class PostureChecker {
     this.resumeBtn = resumeButton;
     this.nextSideBtn = nextSideButton;
     this.saveBtn = saveButton;
+    this.cameraToggleBtn = cameraToggleButton;
 
     this.statusOverlayEl = statusOverlayElement;
     this.statusSpinnerEl = statusSpinnerElement;
@@ -135,6 +137,7 @@ export class PostureChecker {
     this.showGrid = true;
     this.isFrozen = false;
     this.isSampleMode = false;
+    this.facingMode = 'user'; // 'user' | 'environment'
 
     this.captures = { front: null, side: null };
     this.liveAnalysis = null;
@@ -176,6 +179,12 @@ export class PostureChecker {
       this.audioManager.unlock();
       this.audioManager.playUiTap();
       this.saveReportPng();
+    });
+
+    this.cameraToggleBtn?.addEventListener('click', () => {
+      this.audioManager.unlock();
+      this.audioManager.playUiTap();
+      this.toggleCameraFacing();
     });
 
     sampleButton?.addEventListener('click', () => {
@@ -253,12 +262,63 @@ export class PostureChecker {
     this._syncControls();
   }
 
+  isMirrored() {
+    return this.facingMode !== 'environment';
+  }
+
+  async toggleCameraFacing() {
+    const nextFacing = this.facingMode === 'environment' ? 'user' : 'environment';
+    this.facingMode = nextFacing;
+    this._syncControls();
+
+    if (this.isSampleMode) {
+      if (this.isFrozen) this._renderStatic();
+      return;
+    }
+
+    const token = ++this.sessionToken;
+    this.isFrozen = false;
+    this._syncControls();
+    this._showLoading(
+      nextFacing === 'environment'
+        ? 'アウトカメラに切り替えています…'
+        : 'インカメラに切り替えています…',
+      '映像は端末内のみで処理され、外部送信・保存はされません。'
+    );
+
+    try {
+      await this.cameraManager.start(this.video, { facingMode: nextFacing });
+      if (token !== this.sessionToken) {
+        this.cameraManager.stop();
+        return;
+      }
+      this.visionModelManager.resetTracking();
+      await this.visionModelManager.acquire('pose', (msg) => {
+        if (token === this.sessionToken) {
+          this._showLoading(msg, '映像は端末内のみで処理され、外部送信・保存はされません。');
+        }
+      });
+      if (token !== this.sessionToken) return;
+      this._hideOverlay();
+      this._startLoop();
+    } catch (err) {
+      if (token !== this.sessionToken) return;
+      this.cameraManager.stop();
+      this._showError(
+        err?.message || 'カメラの切り替えに失敗しました。',
+        err?.userDetail || 'この端末で背面カメラが使えない場合はもう一度押して戻してください。'
+      );
+      this._renderBackgroundOnly();
+    }
+  }
+
   async start() {
     this.stop();
     const token = ++this.sessionToken;
     this.running = true;
     this.isFrozen = false;
     this.isSampleMode = false;
+    this.facingMode = 'user'; // 'user' | 'environment'
     this.activeAngle = 'front';
     this.captures = { front: null, side: null };
     this.liveAnalysis = null;
@@ -270,7 +330,7 @@ export class PostureChecker {
     this._showLoading('カメラを準備しています…', 'ブラウザの許可ダイアログが表示されたら「許可」を押してください。');
 
     try {
-      await this.cameraManager.start(this.video);
+      await this.cameraManager.start(this.video, { facingMode: this.facingMode });
       if (token !== this.sessionToken) {
         this.cameraManager.stop();
         return;
@@ -442,11 +502,16 @@ export class PostureChecker {
         landmarks = this._buildSampleLandmarks(now);
       } else if (this.video.readyState >= 2 && this.video.videoWidth > 0) {
         const rect = this._computeCoverRect(this.video.videoWidth, this.video.videoHeight, W, H);
-        ctx.save();
-        ctx.translate(W, 0);
-        ctx.scale(-1, 1);
-        ctx.drawImage(this.video, rect.offsetX, rect.offsetY, rect.drawW, rect.drawH);
-        ctx.restore();
+        const mirror = this.isMirrored();
+        if (mirror) {
+          ctx.save();
+          ctx.translate(W, 0);
+          ctx.scale(-1, 1);
+          ctx.drawImage(this.video, rect.offsetX, rect.offsetY, rect.drawW, rect.drawH);
+          ctx.restore();
+        } else {
+          ctx.drawImage(this.video, rect.offsetX, rect.offsetY, rect.drawW, rect.drawH);
+        }
 
         ctx.fillStyle = 'rgba(15, 23, 42, 0.1)';
         ctx.fillRect(0, 0, W, H);
@@ -454,7 +519,7 @@ export class PostureChecker {
         const raw = this.visionModelManager.detect(this.video, now);
         if (raw) {
           landmarks = raw.map((lm) => ({
-            x: rect.offsetX + (1 - lm.x) * rect.drawW,
+            x: rect.offsetX + (mirror ? 1 - lm.x : lm.x) * rect.drawW,
             y: rect.offsetY + lm.y * rect.drawH,
             z: lm.z ?? 0,
             visibility: lm.visibility ?? 1
@@ -606,6 +671,14 @@ export class PostureChecker {
     addHorizontalMetric('head', '頭の傾き', earR, earL, '耳');
     addHorizontalMetric('shoulder', '肩の左右差', shR, shL, '肩');
 
+    // 鏡像・非鏡像どちらでも解剖学的に正しい左右を求める方向ベクトル
+    const rightDir =
+      isVisible(shR) && isVisible(shL) && Math.abs(shR.x - shL.x) > 10
+        ? Math.sign(shR.x - shL.x)
+        : this.isMirrored()
+          ? 1
+          : -1;
+
     // 体幹の傾き（正中軸）
     const shMid = midpoint(shR, shL);
     const hipMid = midpoint(hipR, hipL);
@@ -616,16 +689,16 @@ export class PostureChecker {
       trunkBot = shMid;
     }
     if (trunkTop && trunkBot) {
-      const dx = trunkTop.x - trunkBot.x; // 鏡像画面右＝プレイヤーの左
+      const rightShift = (trunkTop.x - trunkBot.x) * rightDir;
       const dy = trunkBot.y - trunkTop.y;
       if (dy > 20) {
-        const angle = deg(Math.atan2(Math.abs(dx), dy));
+        const angle = deg(Math.atan2(Math.abs(rightShift), dy));
         const rank = rankByAngle(angle, 2.5, 5.5);
-        const shiftCm = pxPerCm ? Math.abs(dx) / pxPerCm : null;
+        const shiftCm = pxPerCm ? Math.abs(rightShift) / pxPerCm : null;
         const dir =
           angle < 1.2
             ? 'まっすぐ'
-            : dx < 0
+            : rightShift > 0
               ? '右へ傾き'
               : '左へ傾き';
         metrics.push({
@@ -649,13 +722,13 @@ export class PostureChecker {
 
       const ankleMid = midpoint(ankleR, ankleL);
       if (shMid && ankleMid) {
-        const dx = shMid.x - ankleMid.x;
+        const rightShift = (shMid.x - ankleMid.x) * rightDir;
         const dy = Math.max(40, ankleMid.y - shMid.y);
-        const angle = deg(Math.atan2(Math.abs(dx), dy));
+        const angle = deg(Math.atan2(Math.abs(rightShift), dy));
         const rank = rankByAngle(angle, 2.0, 4.5);
-        const shiftCm = pxPerCm ? Math.abs(dx) / pxPerCm : null;
+        const shiftCm = pxPerCm ? Math.abs(rightShift) / pxPerCm : null;
         const dir =
-          Math.abs(dx) < 8 ? '中央で安定' : dx < 0 ? 'やや右寄り' : 'やや左寄り';
+          Math.abs(rightShift) < 8 ? '中央で安定' : rightShift > 0 ? 'やや右寄り' : 'やや左寄り';
         metrics.push({
           id: 'center',
           label: '重心の左右ズレ',
@@ -968,6 +1041,13 @@ export class PostureChecker {
     const canSave = hasFront || hasSide || Boolean(this.liveAnalysis);
     if (this.saveBtn) this.saveBtn.disabled = !canSave;
 
+    if (this.cameraToggleBtn) {
+      const isRear = this.facingMode === 'environment';
+      this.cameraToggleBtn.textContent = isRear ? '📷 アウトカメラ' : '📷 インカメラ';
+      this.cameraToggleBtn.classList.toggle('is-rear', isRear);
+      this.cameraToggleBtn.setAttribute('aria-pressed', String(isRear));
+    }
+
     if (this.angleTabsEl) {
       this.angleTabsEl.classList.toggle('is-hidden', this.checkMode !== 'both');
       const btns = this.angleTabsEl.querySelectorAll('[data-posture-tab]');
@@ -1081,7 +1161,8 @@ export class PostureChecker {
     ctx.textAlign = 'left';
     ctx.textBaseline = 'middle';
     const stanceText = this.stance === 'standing' ? '立位' : '座位';
-    ctx.fillText(`姿勢チェックレポート（${stanceText}）`, 32, 36);
+    const camText = this.facingMode === 'environment' ? 'アウトカメラ' : 'インカメラ';
+    ctx.fillText(`姿勢チェックレポート（${stanceText}・${camText}）`, 32, 36);
     ctx.font = '700 18px "Hiragino Sans", "Yu Gothic UI", sans-serif';
     ctx.textAlign = 'right';
     ctx.fillText(formatTimestamp(), out.width - 32, 36);

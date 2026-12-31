@@ -1103,4 +1103,237 @@ export class AudioManager {
       osc.stop(start + 0.3);
     });
   }
+
+  /**
+   * 吹き矢ショット音（Game 6: お口シューティング・う）
+   */
+  playDartShot() {
+    if (!this._canPlay()) return;
+    const ctx = this.ctx;
+    const now = ctx.currentTime;
+
+    if (this.noiseBuffer) {
+      const noise = ctx.createBufferSource();
+      noise.buffer = this.noiseBuffer;
+
+      const filter = ctx.createBiquadFilter();
+      filter.type = 'bandpass';
+      filter.frequency.setValueAtTime(1600, now);
+      filter.frequency.exponentialRampToValueAtTime(3400, now + 0.085);
+      filter.Q.setValueAtTime(2.6, now);
+
+      const nGain = ctx.createGain();
+      nGain.gain.setValueAtTime(0.0001, now);
+      nGain.gain.linearRampToValueAtTime(0.22, now + 0.006);
+      nGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.1);
+
+      noise.connect(filter);
+      filter.connect(nGain);
+      nGain.connect(this.masterGain);
+      noise.start(now);
+      noise.stop(now + 0.11);
+    }
+
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(620, now);
+    osc.frequency.exponentialRampToValueAtTime(1180, now + 0.065);
+
+    gain.gain.setValueAtTime(0.0001, now);
+    gain.gain.linearRampToValueAtTime(0.16, now + 0.005);
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.085);
+
+    osc.connect(gain);
+    gain.connect(this.masterGain);
+    osc.start(now);
+    osc.stop(now + 0.095);
+  }
+
+  /**
+   * 特大キャノン砲の発射・爆発音（Game 6: お口シューティング・あ）
+   */
+  playCannonBlast() {
+    if (!this._canPlay()) return;
+    const ctx = this.ctx;
+    const now = ctx.currentTime;
+
+    if (this.noiseBuffer) {
+      const noise = ctx.createBufferSource();
+      noise.buffer = this.noiseBuffer;
+
+      const filter = ctx.createBiquadFilter();
+      filter.type = 'lowpass';
+      filter.frequency.setValueAtTime(1200, now);
+      filter.frequency.exponentialRampToValueAtTime(150, now + 0.34);
+
+      const nGain = ctx.createGain();
+      nGain.gain.setValueAtTime(0.0001, now);
+      nGain.gain.linearRampToValueAtTime(0.28, now + 0.01);
+      nGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.36);
+
+      noise.connect(filter);
+      filter.connect(nGain);
+      nGain.connect(this.masterGain);
+      noise.start(now);
+      noise.stop(now + 0.38);
+    }
+
+    const bass = ctx.createOscillator();
+    const bassGain = ctx.createGain();
+    bass.type = 'sine';
+    bass.frequency.setValueAtTime(185, now);
+    bass.frequency.exponentialRampToValueAtTime(48, now + 0.32);
+
+    bassGain.gain.setValueAtTime(0.0001, now);
+    bassGain.gain.linearRampToValueAtTime(0.32, now + 0.008);
+    bassGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.35);
+
+    bass.connect(bassGain);
+    bassGain.connect(this.masterGain);
+    bass.start(now);
+    bass.stop(now + 0.37);
+
+    const punch = ctx.createOscillator();
+    const punchGain = ctx.createGain();
+    punch.type = 'triangle';
+    punch.frequency.setValueAtTime(360, now);
+    punch.frequency.exponentialRampToValueAtTime(120, now + 0.14);
+
+    punchGain.gain.setValueAtTime(0.0001, now);
+    punchGain.gain.linearRampToValueAtTime(0.18, now + 0.005);
+    punchGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.16);
+
+    punch.connect(punchGain);
+    punchGain.connect(this.masterGain);
+    punch.start(now);
+    punch.stop(now + 0.17);
+  }
+
+  /**
+   * スマイルフィーバー突入ファンファーレ（Game 6: お口シューティング・い）
+   */
+  playFeverStart() {
+    if (!this._canPlay()) return;
+    const ctx = this.ctx;
+    const now = ctx.currentTime;
+    const notes = [
+      { freq: 523.25, delay: 0, dur: 0.13 },
+      { freq: 659.25, delay: 0.06, dur: 0.13 },
+      { freq: 783.99, delay: 0.12, dur: 0.14 },
+      { freq: 1046.5, delay: 0.18, dur: 0.18 },
+      { freq: 1318.51, delay: 0.25, dur: 0.38 }
+    ];
+
+    for (const note of notes) {
+      const start = now + note.delay;
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(note.freq, start);
+
+      gain.gain.setValueAtTime(0.0001, start);
+      gain.gain.linearRampToValueAtTime(0.22, start + 0.01);
+      gain.gain.exponentialRampToValueAtTime(0.0001, start + note.dur);
+
+      osc.connect(gain);
+      gain.connect(this.masterGain);
+      osc.start(start);
+      osc.stop(start + note.dur + 0.03);
+    }
+
+    this._playMiniSparkle(now + 0.2);
+  }
+
+  /**
+   * フルーツ合体音（Game 5: スイカづくりドロップ）
+   * @param {number} tier 合体後のフルーツ段階（1..8）
+   * @param {number} chain 連続合体数（1..）
+   */
+  playFruitMerge(tier = 1, chain = 1) {
+    if (!this._canPlay()) return;
+    const ctx = this.ctx;
+    const now = ctx.currentTime;
+
+    // 段階と連鎖数で少しずつ音程が上がる（最大 +8 半音程度）
+    const semitoneSteps = Math.min(8, Math.max(0, Math.floor(tier * 0.55) + Math.max(0, chain - 1)));
+    const pitchMul = Math.pow(2, semitoneSteps / 12);
+
+    // ぽよん！という合体ポップ音
+    const popOsc = ctx.createOscillator();
+    const popGain = ctx.createGain();
+    popOsc.type = 'sine';
+    popOsc.frequency.setValueAtTime(290 * pitchMul, now);
+    popOsc.frequency.exponentialRampToValueAtTime(620 * pitchMul, now + 0.08);
+    popOsc.frequency.exponentialRampToValueAtTime(440 * pitchMul, now + 0.14);
+
+    popGain.gain.setValueAtTime(0.0001, now);
+    popGain.gain.linearRampToValueAtTime(0.22, now + 0.008);
+    popGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.155);
+
+    popOsc.connect(popGain);
+    popGain.connect(this.masterGain);
+    popOsc.start(now);
+    popOsc.stop(now + 0.17);
+
+    // 明るいチャイム和音
+    const notes = chain >= 2
+      ? [523.25 * pitchMul, 659.25 * pitchMul, 783.99 * pitchMul]
+      : [523.25 * pitchMul, 659.25 * pitchMul];
+
+    notes.forEach((freq, idx) => {
+      const start = now + 0.025 + idx * 0.045;
+      const dur = 0.18 + idx * 0.04;
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(freq, start);
+
+      gain.gain.setValueAtTime(0.0001, start);
+      gain.gain.linearRampToValueAtTime(0.16, start + 0.01);
+      gain.gain.exponentialRampToValueAtTime(0.0001, start + dur);
+
+      osc.connect(gain);
+      gain.connect(this.masterGain);
+      osc.start(start);
+      osc.stop(start + dur + 0.02);
+    });
+  }
+
+  /**
+   * スイカ完成・ダブルスイカ時の特別ボーナスファンファーレ（Game 5）
+   */
+  playWatermelonBonus() {
+    if (!this._canPlay()) return;
+    const ctx = this.ctx;
+    const now = ctx.currentTime;
+
+    const melody = [
+      { freq: 523.25, delay: 0, dur: 0.14 }, // C5
+      { freq: 659.25, delay: 0.07, dur: 0.14 }, // E5
+      { freq: 783.99, delay: 0.14, dur: 0.16 }, // G5
+      { freq: 1046.5, delay: 0.22, dur: 0.2 }, // C6
+      { freq: 1318.51, delay: 0.3, dur: 0.24 }, // E6
+      { freq: 1567.98, delay: 0.38, dur: 0.48 } // G6
+    ];
+
+    for (const note of melody) {
+      const start = now + note.delay;
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(note.freq, start);
+
+      gain.gain.setValueAtTime(0.0001, start);
+      gain.gain.linearRampToValueAtTime(0.22, start + 0.012);
+      gain.gain.exponentialRampToValueAtTime(0.0001, start + note.dur);
+
+      osc.connect(gain);
+      gain.connect(this.masterGain);
+      osc.start(start);
+      osc.stop(start + note.dur + 0.04);
+    }
+
+    this._playMiniSparkle(now + 0.24);
+  }
 }

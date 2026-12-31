@@ -1,9 +1,9 @@
-import { MoleWhackGame } from '../games/moleWhack/MoleWhackGame.js?v=1.0.1';
-import { SkyFlightGame } from '../games/skyFlight/SkyFlightGame.js?v=1.0.1';
-import { SitToStandGame } from '../games/sitToStand/SitToStandGame.js?v=1.0.1';
-import { PlateTowerGame } from '../games/plateTower/PlateTowerGame.js?v=1.0.1';
-import { BentoPackingGame } from '../games/bentoPacking/BentoPackingGame.js?v=1.0.1';
-import { MoguMoguGame } from '../games/moguMogu/MoguMoguGame.js?v=1.0.1';
+import { MoleWhackGame } from '../games/moleWhack/MoleWhackGame.js?v=1.0.7';
+import { SkyFlightGame } from '../games/skyFlight/SkyFlightGame.js?v=1.0.7';
+import { SitToStandGame } from '../games/sitToStand/SitToStandGame.js?v=1.0.7';
+import { PlateTowerGame } from '../games/plateTower/PlateTowerGame.js?v=1.0.7';
+import { SuikaMergeGame } from '../games/suikaMerge/SuikaMergeGame.js?v=1.0.7';
+import { MouthShooterGame } from '../games/mouthShooter/MouthShooterGame.js?v=1.0.7';
 
 /**
  * 拡張可能なゲームカタログ
@@ -129,7 +129,7 @@ export const GAME_CATALOG = [
   {
     id: 'plate-tower',
     title: 'お皿つみあげタワー',
-    subtitle: 'グーとつまみで食材を運び、お皿の上にそっと積み上げよう',
+    subtitle: '横・斜め・橋渡しもOK！物理演算でお皿の上に積み上げよう',
     icon: '🍽️',
     status: 'ready',
     visionModel: 'hand',
@@ -188,62 +188,61 @@ export const GAME_CATALOG = [
     createGame: (context) => new PlateTowerGame(context)
   },
   {
-    id: 'bento-packing',
-    title: 'おべんとう箱つめ',
-    subtitle: 'おかずをつかんで＆つまんで、お弁当箱をどんどん完成させよう',
-    icon: '🍱',
+    id: 'suika-merge',
+    title: 'スイカづくりドロップ',
+    subtitle: '果物をつまんで落として合体！大きなスイカを作ろう',
+    icon: '🍉',
     status: 'ready',
     visionModel: 'hand',
     defaultSettings: {
-      duration: 60,
+      duration: 0,
       handMode: 'right',
-      mode: 'mix',
-      pinchFinger: 'any'
+      pinchFinger: 'any',
+      boxSize: 'wide'
     },
     settingsSchema: [
       {
         key: 'duration',
         label: '制限時間',
         options: [
-          { value: 60, label: '60秒', sub: 'テンポよく挑戦' },
-          { value: 90, label: '90秒', sub: 'たくさん作ろう' }
+          { value: 0, label: 'なし', sub: 'あふれるまで挑戦' },
+          { value: 90, label: '90秒', sub: '時間内でチャレンジ' }
         ]
       },
       {
         key: 'handMode',
         label: '使用する手',
         options: [
-          { value: 'right', label: '右手', sub: '右手でおかずを運ぶ' },
-          { value: 'left', label: '左手', sub: '左手でおかずを運ぶ' },
-          { value: 'both', label: '両手', sub: '左右のおかずを同時に' }
-        ]
-      },
-      {
-        key: 'mode',
-        label: 'モード',
-        options: [
-          { value: 'mix', label: 'ミックス', sub: '大2枠＋小3枠' },
-          { value: 'gu_pa', label: 'グーパーのみ', sub: '大4枠のみ' },
-          { value: 'pinch', label: '指先つまみのみ', sub: '小6枠のみ' }
+          { value: 'right', label: '右手', sub: '箱をやや左に配置' },
+          { value: 'left', label: '左手', sub: '箱をやや右に配置' },
+          { value: 'both', label: '両手', sub: '左右どちらでもOK' }
         ]
       },
       {
         key: 'pinchFinger',
-        label: 'つまむ指（小さいおかず）',
+        label: 'つまむ指',
         options: [
           { value: 'any', label: 'どの指でもOK', sub: '遊びやすさ重視' },
           { value: 'index', label: '人差し指のみ', sub: '親指と人差し指' },
           { value: 'random', label: 'ランダム指定', sub: '各指で+10点ボーナス' }
         ]
+      },
+      {
+        key: 'boxSize',
+        label: '箱の広さ',
+        options: [
+          { value: 'wide', label: '広め（やさしめ）', sub: '余裕があって育てやすい' },
+          { value: 'normal', label: 'ふつう', sub: 'しっかり考えて配置' }
+        ]
       }
     ],
-    createGame: (context) => new BentoPackingGame(context)
+    createGame: (context) => new SuikaMergeGame(context)
   },
   {
-    id: 'mogu-mogu',
-    title: 'もぐもぐグルメ食堂',
-    subtitle: 'あ〜ん・ふ〜っ・にっこりで楽しくお口の体操しよう',
-    icon: '🍜',
+    id: 'mouth-shooter',
+    title: 'お口シューティング',
+    subtitle: '顔で狙って「う」で吹き矢、「あ」で大砲、「い」で2倍フィーバー！',
+    icon: '🎯',
     status: 'ready',
     visionModel: 'face',
     defaultSettings: {
@@ -264,11 +263,11 @@ export const GAME_CATALOG = [
         label: '判定の厳しさ',
         options: [
           { value: 'easy', label: 'やさしめ', sub: '小さな動きでも反応' },
-          { value: 'normal', label: 'ふつう', sub: 'しっかり動かして高得点' }
+          { value: 'normal', label: 'ふつう', sub: 'しっかり動かして発射' }
         ]
       }
     ],
-    createGame: (context) => new MoguMoguGame(context)
+    createGame: (context) => new MouthShooterGame(context)
   }
 ];
 

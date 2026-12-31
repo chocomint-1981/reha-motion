@@ -10,7 +10,7 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="format-detection" content="telephone=no" />
   <title>リハモーション（仮）</title>
-  <link rel="stylesheet" href="./styles/main.css?v=1.0.1" />
+  <link rel="stylesheet" href="./styles/main.css?v=1.0.7" />
 </head>
 <body>
   <div id="app" class="app-shell">
@@ -33,6 +33,15 @@
           >
             <span aria-hidden="true">📏</span>
             <span>姿勢チェック</span>
+          </button>
+          <button
+            id="btn-open-balance"
+            type="button"
+            class="btn-pill btn-balance-entry"
+            aria-label="重心バランス計測ツールを開く"
+          >
+            <span aria-hidden="true">⚖️</span>
+            <span>重心バランス</span>
           </button>
           <div class="volume-control" role="group" aria-label="音量調整">
             <button
@@ -70,7 +79,7 @@
           <span aria-hidden="true">🔒</span>
           <span>カメラ映像は端末内のみで処理され、外部に保存・送信されません</span>
         </p>
-        <span class="version-note">iPad（横画面）・PCブラウザ対応 · v1.0.1</span>
+        <span class="version-note">iPad（横画面）・PCブラウザ対応 · v1.0.7</span>
       </footer>
     </section>
 
@@ -302,6 +311,15 @@
           >
             # グリッド
           </button>
+          <button
+            id="btn-posture-camera"
+            type="button"
+            class="btn-pill btn-secondary posture-btn-sm posture-cam-btn"
+            aria-pressed="false"
+            aria-label="インカメラとアウトカメラを切り替え"
+          >
+            📷 インカメラ
+          </button>
         </div>
         <div class="volume-control posture-volume" role="group" aria-label="音量調整">
           <button
@@ -381,8 +399,128 @@
         </aside>
       </div>
     </section>
+
+    <!-- 6. 重心バランス計測ツール画面 -->
+    <section id="screen-balance" class="screen screen-balance" aria-label="重心バランス計測ツール">
+      <header class="balance-header">
+        <div class="balance-header-left">
+          <button id="btn-balance-back" type="button" class="btn-pill btn-secondary posture-btn-sm">
+            ← メニュー
+          </button>
+          <div class="posture-seg-group" role="group" aria-label="持ち方">
+            <button type="button" class="posture-seg is-active" data-balance-hold="horizontal">🤲 水平</button>
+            <button type="button" class="posture-seg" data-balance-hold="vertical">📱 胸当て</button>
+          </div>
+          <div class="posture-seg-group" role="group" aria-label="計測時間">
+            <button type="button" class="posture-seg" data-balance-duration="15">15秒</button>
+            <button type="button" class="posture-seg is-active" data-balance-duration="30">30秒</button>
+            <button type="button" class="posture-seg" data-balance-duration="60">60秒</button>
+          </div>
+          <div class="posture-seg-group" role="group" aria-label="計測モード">
+            <button type="button" class="posture-seg is-active" data-balance-mode="single">単回</button>
+            <button type="button" class="posture-seg" data-balance-mode="romberg">開眼/閉眼比較</button>
+          </div>
+          <div class="posture-seg-group" role="group" aria-label="画面表示">
+            <button type="button" class="posture-seg is-active" data-balance-display="exam">検査</button>
+            <button type="button" class="posture-seg" data-balance-display="practice">水準器</button>
+          </div>
+          <select id="balance-condition" class="balance-select" aria-label="測定条件">
+            <option value="eyes_open">開眼・両脚</option>
+            <option value="eyes_closed">閉眼・両脚</option>
+            <option value="single_right">片脚（右）</option>
+            <option value="single_left">片脚（左）</option>
+            <option value="tandem">つぎ足</option>
+          </select>
+          <select id="balance-age-group" class="balance-select" aria-label="比較年代">
+            <option value="20-29">20〜29歳</option>
+            <option value="30-39">30〜39歳</option>
+            <option value="40-49">40〜49歳</option>
+            <option value="50-59">50〜59歳</option>
+            <option value="60-69">60〜69歳</option>
+            <option value="70-79" selected>70〜79歳</option>
+            <option value="80+">80歳以上</option>
+          </select>
+        </div>
+        <div class="volume-control posture-volume" role="group" aria-label="音量調整">
+          <button
+            type="button"
+            class="volume-mute-btn"
+            data-volume-mute
+            aria-pressed="false"
+            aria-label="効果音のオン・オフを切り替え"
+          >
+            <span class="btn-sound-icon" aria-hidden="true">🔊</span>
+          </button>
+          <input
+            type="range"
+            class="volume-slider"
+            data-volume-slider
+            min="0"
+            max="100"
+            step="5"
+            value="80"
+            aria-label="効果音の音量"
+          />
+        </div>
+      </header>
+
+      <div class="balance-body">
+        <div class="balance-stage-col">
+          <div class="balance-stage">
+            <canvas id="balance-canvas" class="balance-canvas"></canvas>
+            <div id="balance-status-overlay" class="posture-overlay is-hidden" role="dialog" aria-live="polite">
+              <div class="status-card">
+                <div id="balance-status-spinner" class="status-spinner is-hidden" aria-hidden="true"></div>
+                <p id="balance-status-text" class="status-text">センサーを確認しています…</p>
+                <p id="balance-status-detail" class="status-detail"></p>
+                <div id="balance-status-actions" class="status-actions">
+                  <button id="btn-balance-sample-fallback" type="button" class="btn-cta">
+                    🧪 サンプル計測で試す
+                  </button>
+                  <button id="btn-balance-retry" type="button" class="btn-pill btn-secondary">
+                    センサーを再試行
+                  </button>
+                  <button id="btn-balance-overlay-close" type="button" class="btn-pill btn-secondary">
+                    閉じる
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+          <div class="balance-actions">
+            <button id="btn-balance-start" type="button" class="btn-cta posture-action-btn">
+              ▶ 計測スタート
+            </button>
+            <button id="btn-balance-cancel" type="button" class="btn-pill btn-secondary posture-action-btn is-hidden">
+              ■ 中止
+            </button>
+            <button id="btn-balance-next-closed" type="button" class="btn-cta posture-action-btn is-hidden">
+              👁️ 閉眼を計測
+            </button>
+            <button id="btn-balance-sample" type="button" class="btn-pill btn-secondary posture-action-btn">
+              🧪 サンプル試用
+            </button>
+            <button id="btn-balance-save" type="button" class="btn-pill btn-posture-save posture-action-btn" disabled>
+              💾 レポート保存
+            </button>
+          </div>
+        </div>
+
+        <aside class="balance-panel" aria-label="重心動揺分析データ">
+          <h2 class="posture-panel-title">動揺分析データ</h2>
+          <div id="balance-metrics-list" class="posture-metrics-list"></div>
+          <div id="balance-bias-bars" class="balance-bias-bars"></div>
+          <div class="posture-advice-box">
+            <span class="posture-advice-title">アドバイス</span>
+            <p id="balance-advice" class="posture-advice-text">「計測スタート」を押すと計測が始まります。</p>
+          </div>
+          <div id="balance-history-box" class="balance-history-box"></div>
+          <p class="posture-note">※ 基準値出典：浅井ら（Equilibrium Res 80(3):167-173, 2021 / 健常365名・100Hz・60秒）。端末傾き換算による参考比較です。</p>
+        </aside>
+      </div>
+    </section>
   </div>
 
-  <script type="module" src="./src/main.js?v=1.0.1"></script>
+  <script type="module" src="./src/main.js?v=1.0.7"></script>
 </body>
 </html>

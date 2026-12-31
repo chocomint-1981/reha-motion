@@ -1,5 +1,5 @@
-import { BaseGame } from '../../core/baseGame.js?v=1.0.1';
-import { drawRoundRect } from '../../core/handGestureUtils.js?v=1.0.1';
+import { BaseGame } from '../../core/baseGame.js?v=1.0.7';
+import { drawRoundRect } from '../../core/handGestureUtils.js?v=1.0.7';
 
 const HEIGHT_PRESETS = {
   low: {

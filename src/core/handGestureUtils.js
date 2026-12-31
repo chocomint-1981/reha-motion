@@ -1,4 +1,4 @@
-import { HAND_CONNECTIONS, HAND_LANDMARKS as LM } from './handDetector.js?v=1.0.1';
+import { HAND_CONNECTIONS, HAND_LANDMARKS as LM } from './handDetector.js?v=1.0.7';
 
 export const PINCH_FINGERS = {
   index: { id: 'index', tip: LM.INDEX_TIP, label: '人差し指', short: '人', color: '#10b981' },

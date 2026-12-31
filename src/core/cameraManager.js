@@ -7,11 +7,17 @@ export class CameraManager {
   constructor() {
     this.stream = null;
     this.videoElement = null;
+    this.facingMode = 'user';
   }
 
-  async start(videoElement) {
+  getFacingMode() {
+    return this.facingMode;
+  }
+
+  async start(videoElement, { facingMode = 'user' } = {}) {
     this.stop();
     this.videoElement = videoElement;
+    const requestedFacing = facingMode === 'environment' ? 'environment' : 'user';
 
     if (!navigator.mediaDevices || typeof navigator.mediaDevices.getUserMedia !== 'function') {
       const err = new Error('このブラウザ環境ではカメラにアクセスできません。');
@@ -32,7 +38,7 @@ export class CameraManager {
     try {
       stream = await navigator.mediaDevices.getUserMedia({
         video: {
-          facingMode: { ideal: 'user' },
+          facingMode: { ideal: requestedFacing },
           width: { ideal: 1280 },
           height: { ideal: 720 }
         },
@@ -45,6 +51,13 @@ export class CameraManager {
     }
 
     this.stream = stream;
+    const trackSettings = stream.getVideoTracks?.()[0]?.getSettings?.();
+    this.facingMode =
+      trackSettings?.facingMode === 'environment'
+        ? 'environment'
+        : trackSettings?.facingMode === 'user'
+          ? 'user'
+          : requestedFacing;
     videoElement.srcObject = stream;
 
     await new Promise((resolve, reject) => {

@@ -1,13 +1,14 @@
-import { GAME_CATALOG } from './config/gamesCatalog.js?v=1.0.1';
-import { AudioManager } from './core/audioManager.js?v=1.0.1';
-import { CameraManager } from './core/cameraManager.js?v=1.0.1';
-import { VisionModelManager } from './core/visionModelManager.js?v=1.0.1';
-import { ScreenManager } from './core/screenManager.js?v=1.0.1';
-import { GameEngine } from './core/gameEngine.js?v=1.0.1';
-import { PostureChecker } from './tools/postureChecker.js?v=1.0.1';
-import { renderMenuView } from './ui/menuView.js?v=1.0.1';
-import { SettingsView } from './ui/settingsView.js?v=1.0.1';
-import { ResultView } from './ui/resultView.js?v=1.0.1';
+import { GAME_CATALOG } from './config/gamesCatalog.js?v=1.0.7';
+import { AudioManager } from './core/audioManager.js?v=1.0.7';
+import { CameraManager } from './core/cameraManager.js?v=1.0.7';
+import { VisionModelManager } from './core/visionModelManager.js?v=1.0.7';
+import { ScreenManager } from './core/screenManager.js?v=1.0.7';
+import { GameEngine } from './core/gameEngine.js?v=1.0.7';
+import { PostureChecker } from './tools/postureChecker.js?v=1.0.7';
+import { BalanceChecker } from './tools/balanceChecker.js?v=1.0.7';
+import { renderMenuView } from './ui/menuView.js?v=1.0.7';
+import { SettingsView } from './ui/settingsView.js?v=1.0.7';
+import { ResultView } from './ui/resultView.js?v=1.0.7';
 
 function bootstrap() {
   const audioManager = new AudioManager();
@@ -90,11 +91,13 @@ function bootstrap() {
     settings: document.getElementById('screen-settings'),
     play: document.getElementById('screen-play'),
     result: document.getElementById('screen-result'),
-    posture: document.getElementById('screen-posture')
+    posture: document.getElementById('screen-posture'),
+    balance: document.getElementById('screen-balance')
   };
 
   let engine;
   let postureChecker;
+  let balanceChecker;
 
   const screenManager = new ScreenManager(screens, {
     onLeave(prevName) {
@@ -102,6 +105,8 @@ function bootstrap() {
         engine.stop({ releaseModel: false });
       } else if (prevName === 'posture') {
         postureChecker.stop();
+      } else if (prevName === 'balance') {
+        balanceChecker.stop();
       }
     }
   });
@@ -247,6 +252,7 @@ function bootstrap() {
     resumeButton: document.getElementById('btn-posture-resume'),
     nextSideButton: document.getElementById('btn-posture-next-side'),
     saveButton: document.getElementById('btn-posture-save'),
+    cameraToggleButton: document.getElementById('btn-posture-camera'),
     statusOverlayElement: document.getElementById('posture-status-overlay'),
     statusSpinnerElement: document.getElementById('posture-status-spinner'),
     statusTextElement: document.getElementById('posture-status-text'),
@@ -317,9 +323,100 @@ function bootstrap() {
     });
   });
 
+  // 重心バランス計測ツール（ジャイロ・加速度センサー／端末内処理のみ）
+  balanceChecker = new BalanceChecker({
+    canvasElement: document.getElementById('balance-canvas'),
+    metricsListElement: document.getElementById('balance-metrics-list'),
+    biasBarsElement: document.getElementById('balance-bias-bars'),
+    adviceElement: document.getElementById('balance-advice'),
+    historyBoxElement: document.getElementById('balance-history-box'),
+    conditionSelectElement: document.getElementById('balance-condition'),
+    ageSelectElement: document.getElementById('balance-age-group'),
+    startButton: document.getElementById('btn-balance-start'),
+    cancelButton: document.getElementById('btn-balance-cancel'),
+    nextClosedButton: document.getElementById('btn-balance-next-closed'),
+    sampleButton: document.getElementById('btn-balance-sample'),
+    saveButton: document.getElementById('btn-balance-save'),
+    statusOverlayElement: document.getElementById('balance-status-overlay'),
+    statusSpinnerElement: document.getElementById('balance-status-spinner'),
+    statusTextElement: document.getElementById('balance-status-text'),
+    statusDetailElement: document.getElementById('balance-status-detail'),
+    statusActionsElement: document.getElementById('balance-status-actions'),
+    sampleFallbackButton: document.getElementById('btn-balance-sample-fallback'),
+    retryButton: document.getElementById('btn-balance-retry'),
+    overlayCloseButton: document.getElementById('btn-balance-overlay-close'),
+    audioManager
+  });
+
+  document.getElementById('btn-open-balance').addEventListener('click', () => {
+    audioManager.unlock();
+    audioManager.playUiTap();
+    screenManager.show('balance');
+    balanceChecker.open();
+  });
+
+  document.getElementById('btn-balance-back').addEventListener('click', () => {
+    audioManager.unlock();
+    audioManager.playUiTap();
+    screenManager.show('menu');
+  });
+
+  document.querySelectorAll('[data-balance-hold]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      audioManager.unlock();
+      audioManager.playUiTap();
+      document.querySelectorAll('[data-balance-hold]').forEach((b) => {
+        b.classList.toggle('is-active', b === btn);
+      });
+      balanceChecker.setHoldMode(btn.dataset.balanceHold);
+    });
+  });
+
+  document.querySelectorAll('[data-balance-duration]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      audioManager.unlock();
+      audioManager.playUiTap();
+      document.querySelectorAll('[data-balance-duration]').forEach((b) => {
+        b.classList.toggle('is-active', b === btn);
+      });
+      balanceChecker.setDuration(btn.dataset.balanceDuration);
+    });
+  });
+
+  document.querySelectorAll('[data-balance-mode]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      audioManager.unlock();
+      audioManager.playUiTap();
+      document.querySelectorAll('[data-balance-mode]').forEach((b) => {
+        b.classList.toggle('is-active', b === btn);
+      });
+      balanceChecker.setMode(btn.dataset.balanceMode);
+    });
+  });
+
+  document.querySelectorAll('[data-balance-display]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      audioManager.unlock();
+      audioManager.playUiTap();
+      document.querySelectorAll('[data-balance-display]').forEach((b) => {
+        b.classList.toggle('is-active', b === btn);
+      });
+      balanceChecker.setDisplayMode(btn.dataset.balanceDisplay);
+    });
+  });
+
+  document.getElementById('balance-condition').addEventListener('change', (e) => {
+    balanceChecker.setCondition(e.target.value);
+  });
+
+  document.getElementById('balance-age-group').addEventListener('change', (e) => {
+    balanceChecker.setAgeGroup(e.target.value);
+  });
+
   // ページ離脱時はカメラとAIモデルを確実に解放
   const releaseAll = () => {
     postureChecker.stop();
+    balanceChecker.stop();
     engine.stop({ releaseModel: true });
   };
   window.addEventListener('pagehide', releaseAll);
