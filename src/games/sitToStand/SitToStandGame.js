@@ -2,20 +2,20 @@ import { BaseGame } from '../../core/baseGame.js';
 
 const HEIGHT_PRESETS = {
   low: {
+    slightH: 0.065,
     normalH: 0.14,
-    normalRoom: 0.48,
     highH: 0.24,
-    highRoom: 0.8
+    highRoom: 0.82
   },
   standard: {
+    slightH: 0.08,
     normalH: 0.2,
-    normalRoom: 0.56,
     highH: 0.31,
-    highRoom: 0.86
+    highRoom: 0.88
   },
   high: {
+    slightH: 0.09,
     normalH: 0.26,
-    normalRoom: 0.62,
     highH: 0.38,
     highRoom: 0.92
   }
@@ -23,10 +23,16 @@ const HEIGHT_PRESETS = {
 
 const REP_COOLDOWN_SEC = 0.8;
 
+const TIER_CONFIG = {
+  1: { points: 10, label: 'ちょい上げ！', color: '#0284c7', isGold: false },
+  2: { points: 30, label: '通常クリア！', color: '#10b981', isGold: false },
+  3: { points: 50, label: 'しっかり伸展！', color: '#f59e0b', isGold: true }
+};
+
 /**
- * Game 3: 立ち上がりチャレンジ（起立着座）
+ * Game 3: 立ち上がりチャレンジ（起立着座・3段階評価）
  * - カウントダウン前に「座った姿勢で基準を登録」で両肩の中点 Y 座標を記録
- * - 通常クリアライン（10点）としっかり伸展ライン（20点）を横線で可視化
+ * - ちょい上げ（10点）・通常クリア（30点）・しっかり伸展（50点）の3ラインを可視化
  * - ラインを超えて再び座位基準付近まで戻ると1回完了（判定後 0.8 秒クールダウン）
  */
 export class SitToStandGame extends BaseGame {
@@ -34,18 +40,20 @@ export class SitToStandGame extends BaseGame {
     super(context);
     this.seatedYRatio = 0.72;
     this.seatedY = 500;
+    this.slightLineY = 440;
     this.normalLineY = 360;
     this.highLineY = 260;
-    this.returnLineY = 450;
+    this.returnLineY = 475;
 
     this.state = 'seated'; // 'seated' | 'standing'
-    this.peakTier = 0; // 0: none, 1: normal(10), 2: full(20)
+    this.peakTier = 0; // 0: none, 1: slight(10), 2: normal(30), 3: full(50)
     this.cooldown = 0;
     this.elapsed = 0;
     this.lastRepBannerTimer = 0;
 
     this.score = 0;
     this.repCount = 0;
+    this.slightCount = 0;
     this.normalCount = 0;
     this.fullExtCount = 0;
 
@@ -62,6 +70,7 @@ export class SitToStandGame extends BaseGame {
 
     this.score = 0;
     this.repCount = 0;
+    this.slightCount = 0;
     this.normalCount = 0;
     this.fullExtCount = 0;
 
@@ -122,16 +131,15 @@ export class SitToStandGame extends BaseGame {
     const seatedY = Math.min(H - 36, Math.max(topHudHeight + 130, this.seatedYRatio * H));
     const headroom = Math.max(110, seatedY - (topHudHeight + 40));
 
-    const normalRise = Math.min(H * preset.normalH, headroom * preset.normalRoom);
-    const highRise = Math.max(
-      normalRise + 36,
-      Math.min(H * preset.highH, headroom * preset.highRoom)
-    );
+    const highRise = Math.max(96, Math.min(H * preset.highH, headroom * preset.highRoom));
+    const normalRise = Math.max(64, Math.min(H * preset.normalH, highRise * 0.64));
+    const slightRise = Math.max(22, Math.min(H * preset.slightH, normalRise * 0.45));
 
     this.seatedY = seatedY;
-    this.normalLineY = Math.max(topHudHeight + 28, seatedY - normalRise);
     this.highLineY = Math.max(topHudHeight + 18, seatedY - highRise);
-    this.returnLineY = seatedY - Math.max(22, normalRise * 0.38);
+    this.normalLineY = Math.max(this.highLineY + 32, seatedY - normalRise);
+    this.slightLineY = Math.max(this.normalLineY + 32, seatedY - slightRise);
+    this.returnLineY = seatedY - Math.max(14, Math.min(slightRise * 0.45, 28));
   }
 
   _getCurrentShoulderY(inputState) {
@@ -160,13 +168,18 @@ export class SitToStandGame extends BaseGame {
       if (this.state === 'seated') {
         if (currentY <= this.highLineY) {
           this.state = 'standing';
-          this.peakTier = 2;
+          this.peakTier = 3;
         } else if (currentY <= this.normalLineY) {
+          this.state = 'standing';
+          this.peakTier = 2;
+        } else if (currentY <= this.slightLineY) {
           this.state = 'standing';
           this.peakTier = 1;
         }
       } else {
-        if (currentY <= this.highLineY && this.peakTier < 2) {
+        if (currentY <= this.highLineY && this.peakTier < 3) {
+          this.peakTier = 3;
+        } else if (currentY <= this.normalLineY && this.peakTier < 2) {
           this.peakTier = 2;
         }
 
@@ -202,33 +215,39 @@ export class SitToStandGame extends BaseGame {
   }
 
   _completeRep(x, y) {
-    const isFull = this.peakTier === 2;
-    const points = isFull ? 20 : 10;
+    const tier = Math.max(1, Math.min(3, this.peakTier));
+    const config = TIER_CONFIG[tier];
+    const isFull = tier === 3;
 
-    this.score += points;
+    this.score += config.points;
     this.repCount += 1;
-    if (isFull) {
+    if (tier === 3) {
       this.fullExtCount += 1;
-    } else {
+    } else if (tier === 2) {
       this.normalCount += 1;
+    } else {
+      this.slightCount += 1;
     }
 
-    this.audioManager.playStandRep(isFull);
+    this.audioManager.playStandRep(tier);
     this.onScoreChange(this.score);
     this.onScorePopup({
-      text: `+${points}!`,
-      subText: isFull ? 'しっかり伸展！' : '通常クリア！',
-      isGold: isFull,
-      color: isFull ? '#f59e0b' : '#10b981'
+      text: `+${config.points}!`,
+      subText: config.label,
+      isGold: config.isGold,
+      color: config.color
     });
 
-    const palette = isFull
-      ? ['#fde047', '#f59e0b', '#fef08a', '#ffffff']
-      : ['#34d399', '#10b981', '#ffffff'];
-    const count = isFull ? 22 : 14;
+    const palette =
+      tier === 3
+        ? ['#fde047', '#f59e0b', '#fef08a', '#ffffff']
+        : tier === 2
+          ? ['#34d399', '#10b981', '#ffffff']
+          : ['#38bdf8', '#0284c7', '#e0f2fe'];
+    const count = tier === 3 ? 22 : tier === 2 ? 15 : 10;
     for (let i = 0; i < count; i += 1) {
       const angle = (Math.PI * 2 * i) / count + (Math.random() - 0.5) * 0.3;
-      const speed = (isFull ? 150 : 110) + Math.random() * 190;
+      const speed = (tier === 3 ? 150 : 105) + Math.random() * 170;
       this.particles.push({
         x,
         y: Math.min(y, this.seatedY - 20),
@@ -244,9 +263,10 @@ export class SitToStandGame extends BaseGame {
 
     this.floatingTexts.push({
       x,
-      y: this.normalLineY - 12,
+      y: (tier === 1 ? this.slightLineY : this.normalLineY) - 12,
       vy: -65,
-      text: `+${points}!`,
+      text: `+${config.points}!`,
+      tier,
       isGold: isFull,
       age: 0,
       life: 0.85
@@ -356,7 +376,7 @@ export class SitToStandGame extends BaseGame {
       ctx.textBaseline = 'middle';
       ctx.lineWidth = 8;
       ctx.lineJoin = 'round';
-      ctx.strokeStyle = ft.isGold ? '#451a03' : '#064e3b';
+      ctx.strokeStyle = ft.tier === 3 ? '#451a03' : ft.tier === 2 ? '#064e3b' : '#0c4a6e';
       ctx.strokeText(ft.text, 0, 0);
       ctx.fillStyle = ft.isGold ? '#fde047' : '#ffffff';
       ctx.fillText(ft.text, 0, 0);
@@ -366,22 +386,30 @@ export class SitToStandGame extends BaseGame {
 
   _renderTargetLines(ctx, viewport, { isPreview = false } = {}) {
     const { width: W } = viewport;
-    const normalReached = !isPreview && this.peakTier >= 1;
-    const highReached = !isPreview && this.peakTier >= 2;
+    const slightReached = !isPreview && this.peakTier >= 1;
+    const normalReached = !isPreview && this.peakTier >= 2;
+    const highReached = !isPreview && this.peakTier >= 3;
 
     const lines = [
       {
         y: this.highLineY,
         color: highReached ? '#facc15' : '#f59e0b',
         glow: highReached,
-        label: 'しっかり伸展（20点）',
+        label: 'しっかり伸展（50点）',
         dashed: false
       },
       {
         y: this.normalLineY,
         color: normalReached ? '#34d399' : '#10b981',
         glow: normalReached,
-        label: '通常クリア（10点）',
+        label: '通常クリア（30点）',
+        dashed: false
+      },
+      {
+        y: this.slightLineY,
+        color: slightReached ? '#38bdf8' : '#0284c7',
+        glow: slightReached,
+        label: 'ちょい上げ（10点）',
         dashed: false
       },
       {
@@ -461,21 +489,25 @@ export class SitToStandGame extends BaseGame {
           ? '#facc15'
           : currentY <= this.normalLineY
             ? '#34d399'
-            : '#38bdf8';
+            : currentY <= this.slightLineY
+              ? '#38bdf8'
+              : '#94a3b8';
       ctx.beginPath();
       ctx.roundRect(gaugeX + 3, clampedY, gaugeW - 6, Math.max(0, fillH), 7);
       ctx.fill();
     }
 
-    // ゲージ上の達成マーカー
-    const normalRatio = (bottomY - this.normalLineY) / span;
-    if (normalRatio > 0 && normalRatio < 1) {
-      ctx.strokeStyle = '#ffffff';
-      ctx.lineWidth = 3;
-      ctx.beginPath();
-      ctx.moveTo(gaugeX - 4, this.normalLineY);
-      ctx.lineTo(gaugeX + gaugeW + 4, this.normalLineY);
-      ctx.stroke();
+    // ゲージ上の達成マーカー（通常クリア・ちょい上げ）
+    for (const markerY of [this.normalLineY, this.slightLineY]) {
+      const ratio = (bottomY - markerY) / span;
+      if (ratio > 0 && ratio < 1) {
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.moveTo(gaugeX - 4, markerY);
+        ctx.lineTo(gaugeX + gaugeW + 4, markerY);
+        ctx.stroke();
+      }
     }
     ctx.restore();
   }
@@ -486,11 +518,13 @@ export class SitToStandGame extends BaseGame {
     const currentX = this._getCurrentShoulderX(inputState, viewport);
 
     const color =
-      this.peakTier === 2 || currentY <= this.highLineY
+      this.peakTier === 3 || currentY <= this.highLineY
         ? '#facc15'
-        : this.peakTier === 1 || currentY <= this.normalLineY
+        : this.peakTier === 2 || currentY <= this.normalLineY
           ? '#34d399'
-          : '#38bdf8';
+          : this.peakTier === 1 || currentY <= this.slightLineY
+            ? '#38bdf8'
+            : '#e2e8f0';
 
     ctx.save();
     if (!inputState?.isDebugMouse && inputState?.body?.leftShoulder && inputState?.body?.rightShoulder) {
@@ -528,12 +562,15 @@ export class SitToStandGame extends BaseGame {
       text = 'カウント完了！次の立ち上がりに備えましょう';
       bgColor = 'rgba(15, 118, 110, 0.92)';
     } else if (this.state === 'standing') {
-      if (this.peakTier === 2) {
+      if (this.peakTier === 3) {
         text = 'しっかり伸展！ゆっくり座りましょう ↓';
         bgColor = 'rgba(180, 83, 9, 0.94)';
-      } else {
-        text = 'クリア！ゆっくり座りましょう ↓';
+      } else if (this.peakTier === 2) {
+        text = '通常クリア！ゆっくり座りましょう ↓';
         bgColor = 'rgba(5, 150, 105, 0.94)';
+      } else {
+        text = 'ちょい上げクリア！さらに上も目指せます ↑';
+        bgColor = 'rgba(2, 132, 199, 0.94)';
       }
     } else {
       text = 'ラインまで立ち上がりましょう ↑';
@@ -572,13 +609,19 @@ export class SitToStandGame extends BaseGame {
       aborted,
       breakdown: [
         {
-          label: '通常クリア（10点）',
+          label: 'ちょい上げ（10点）',
+          count: this.slightCount,
+          unit: '回',
+          color: '#0284c7'
+        },
+        {
+          label: '通常クリア（30点）',
           count: this.normalCount,
           unit: '回',
           color: '#10b981'
         },
         {
-          label: 'しっかり伸展（20点）',
+          label: 'しっかり伸展（50点）',
           count: this.fullExtCount,
           unit: '回',
           color: '#f59e0b'

@@ -354,35 +354,46 @@ export class AudioManager {
   }
 
   /**
-   * 立ち上がり完了時の達成音（Game 3）
-   * @param {boolean} isFullExtension true のとき「しっかり伸展（20点）」
+   * 立ち上がり完了時の達成音（Game 3・3段階対応）
+   * @param {1 | 2 | 3 | boolean} tier 1: ちょい上げ(10点), 2: 通常クリア(30点), 3: しっかり伸展(50点)
    */
-  playStandRep(isFullExtension = false) {
+  playStandRep(tier = 2) {
     if (!this._canPlay()) return;
     const ctx = this.ctx;
     const now = ctx.currentTime;
 
-    const notes = isFullExtension
-      ? [
-          { freq: 783.99, delay: 0, dur: 0.18 }, // G5
-          { freq: 987.77, delay: 0.055, dur: 0.2 }, // B5
-          { freq: 1174.66, delay: 0.11, dur: 0.24 }, // D6
-          { freq: 1567.98, delay: 0.165, dur: 0.34 } // G6
-        ]
-      : [
-          { freq: 783.99, delay: 0, dur: 0.15 }, // G5
-          { freq: 1046.5, delay: 0.075, dur: 0.28 } // C6
-        ];
+    const normalizedTier =
+      typeof tier === 'boolean' ? (tier ? 3 : 2) : tier;
+
+    const noteSets = {
+      1: [
+        { freq: 523.25, delay: 0, dur: 0.14 }, // C5
+        { freq: 659.25, delay: 0.08, dur: 0.24 } // E5
+      ],
+      2: [
+        { freq: 783.99, delay: 0, dur: 0.15 }, // G5
+        { freq: 1046.5, delay: 0.075, dur: 0.28 } // C6
+      ],
+      3: [
+        { freq: 783.99, delay: 0, dur: 0.18 }, // G5
+        { freq: 987.77, delay: 0.055, dur: 0.2 }, // B5
+        { freq: 1174.66, delay: 0.11, dur: 0.24 }, // D6
+        { freq: 1567.98, delay: 0.165, dur: 0.34 } // G6
+      ]
+    };
+
+    const notes = noteSets[normalizedTier] || noteSets[2];
+    const isFull = normalizedTier === 3;
 
     for (const note of notes) {
       const start = now + note.delay;
       const osc = ctx.createOscillator();
       const gain = ctx.createGain();
-      osc.type = isFullExtension ? 'sine' : 'triangle';
+      osc.type = isFull ? 'sine' : 'triangle';
       osc.frequency.setValueAtTime(note.freq, start);
 
       gain.gain.setValueAtTime(0.0001, start);
-      gain.gain.linearRampToValueAtTime(isFullExtension ? 0.18 : 0.2, start + 0.012);
+      gain.gain.linearRampToValueAtTime(isFull ? 0.18 : 0.2, start + 0.012);
       gain.gain.exponentialRampToValueAtTime(0.0001, start + note.dur);
 
       osc.connect(gain);

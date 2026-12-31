@@ -94,7 +94,7 @@ export const GAME_CATALOG = [
     icon: '🪑',
     status: 'ready',
     defaultSettings: {
-      duration: 30,
+      duration: 15,
       targetHeight: 'standard'
     },
     settingsSchema: [
@@ -102,8 +102,8 @@ export const GAME_CATALOG = [
         key: 'duration',
         label: '制限時間',
         options: [
-          { value: 30, label: '30秒', sub: 'おためし・軽め' },
-          { value: 60, label: '60秒', sub: 'しっかり運動' }
+          { value: 15, label: '15秒', sub: 'おためし・軽め' },
+          { value: 30, label: '30秒', sub: 'しっかり運動' }
         ]
       },
       {
