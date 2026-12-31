@@ -1,5 +1,5 @@
-import { BaseGame } from '../../core/baseGame.js';
-import { HAND_CONNECTIONS, HAND_LANDMARKS as LM } from '../../core/handDetector.js';
+import { BaseGame } from '../../core/baseGame.js?v=0.3.1';
+import { HAND_CONNECTIONS, HAND_LANDMARKS as LM } from '../../core/handDetector.js?v=0.3.1';
 
 const CLEAR_COOLDOWN_SEC = 0.5;
 const HOLD_THRESHOLD_SEC = 0.12;

@@ -1,7 +1,7 @@
-import { BalloonTouchGame } from '../games/balloonTouch/BalloonTouchGame.js';
-import { TrunkBalanceGame } from '../games/trunkBalance/TrunkBalanceGame.js';
-import { SitToStandGame } from '../games/sitToStand/SitToStandGame.js';
-import { FingerTrainingGame } from '../games/fingerTraining/FingerTrainingGame.js';
+import { BalloonTouchGame } from '../games/balloonTouch/BalloonTouchGame.js?v=0.3.1';
+import { TrunkBalanceGame } from '../games/trunkBalance/TrunkBalanceGame.js?v=0.3.1';
+import { SitToStandGame } from '../games/sitToStand/SitToStandGame.js?v=0.3.1';
+import { FingerTrainingGame } from '../games/fingerTraining/FingerTrainingGame.js?v=0.3.1';
 
 /**
  * 拡張可能なゲームカタログ

@@ -1,4 +1,4 @@
-import { LANDMARKS } from './poseDetector.js';
+import { LANDMARKS } from './poseDetector.js?v=0.3.1';
 
 const COUNTDOWN_TOTAL_SEC = 3.7;
 

@@ -1,12 +1,12 @@
-import { GAME_CATALOG } from './config/gamesCatalog.js';
-import { AudioManager } from './core/audioManager.js';
-import { CameraManager } from './core/cameraManager.js';
-import { VisionModelManager } from './core/visionModelManager.js';
-import { ScreenManager } from './core/screenManager.js';
-import { GameEngine } from './core/gameEngine.js';
-import { renderMenuView } from './ui/menuView.js';
-import { SettingsView } from './ui/settingsView.js';
-import { ResultView } from './ui/resultView.js';
+import { GAME_CATALOG } from './config/gamesCatalog.js?v=0.3.1';
+import { AudioManager } from './core/audioManager.js?v=0.3.1';
+import { CameraManager } from './core/cameraManager.js?v=0.3.1';
+import { VisionModelManager } from './core/visionModelManager.js?v=0.3.1';
+import { ScreenManager } from './core/screenManager.js?v=0.3.1';
+import { GameEngine } from './core/gameEngine.js?v=0.3.1';
+import { renderMenuView } from './ui/menuView.js?v=0.3.1';
+import { SettingsView } from './ui/settingsView.js?v=0.3.1';
+import { ResultView } from './ui/resultView.js?v=0.3.1';
 
 function bootstrap() {
   const audioManager = new AudioManager();
