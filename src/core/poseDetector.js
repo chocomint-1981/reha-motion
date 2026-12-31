@@ -47,6 +47,10 @@ export class PoseDetector {
     this.lastSeenMap = new Map();
   }
 
+  isReady() {
+    return Boolean(this.landmarker);
+  }
+
   async init(onProgress) {
     if (this.landmarker) return this.landmarker;
     if (this.initPromise) return this.initPromise;

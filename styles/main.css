@@ -640,6 +640,39 @@ input:focus-visible + .debug-toggle-track {
   color: #fde68a;
 }
 
+.hud-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  pointer-events: auto;
+}
+
+.btn-hud-sound {
+  display: grid;
+  place-items: center;
+  width: 60px;
+  height: 60px;
+  border-radius: 999px;
+  background-color: rgba(15, 23, 42, 0.8);
+  border: 2.5px solid rgba(255, 255, 255, 0.72);
+  color: #ffffff;
+  font-size: 1.55rem;
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  box-shadow: var(--shadow-md);
+  transition: transform 0.12s ease, background-color 0.15s ease;
+}
+
+.btn-hud-sound:active {
+  transform: scale(0.95);
+}
+
+.btn-hud-sound[aria-pressed="true"] {
+  background-color: rgba(71, 85, 105, 0.82);
+  border-color: rgba(203, 213, 225, 0.6);
+  opacity: 0.85;
+}
+
 .btn-abort {
   pointer-events: auto;
   min-height: 60px;

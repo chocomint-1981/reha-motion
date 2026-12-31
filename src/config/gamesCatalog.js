@@ -1,6 +1,7 @@
 import { BalloonTouchGame } from '../games/balloonTouch/BalloonTouchGame.js';
 import { TrunkBalanceGame } from '../games/trunkBalance/TrunkBalanceGame.js';
 import { SitToStandGame } from '../games/sitToStand/SitToStandGame.js';
+import { FingerTrainingGame } from '../games/fingerTraining/FingerTrainingGame.js';
 
 /**
  * 拡張可能なゲームカタログ
@@ -13,6 +14,7 @@ export const GAME_CATALOG = [
     subtitle: 'うかぶ風船に手を伸ばしてタッチしよう',
     icon: '🎈',
     status: 'ready',
+    visionModel: 'pose',
     defaultSettings: {
       duration: 30,
       handMode: 'both',
@@ -54,6 +56,7 @@ export const GAME_CATALOG = [
     subtitle: '体を左右に傾けて果物をキャッチしよう',
     icon: '⚖️',
     status: 'ready',
+    visionModel: 'pose',
     defaultSettings: {
       duration: 30,
       obstacles: true,
@@ -93,6 +96,7 @@ export const GAME_CATALOG = [
     subtitle: '椅子からの立ち座りで足腰をきたえよう',
     icon: '🪑',
     status: 'ready',
+    visionModel: 'pose',
     defaultSettings: {
       duration: 15,
       targetHeight: 'standard'
@@ -121,9 +125,44 @@ export const GAME_CATALOG = [
   {
     id: 'finger-training',
     title: '手指トレーニング',
-    subtitle: '指先の開閉やグーパー運動で脳活しよう',
+    subtitle: 'グーパーと指先つまみで脳と手を活性化しよう',
     icon: '✋',
-    status: 'coming_soon'
+    status: 'ready',
+    visionModel: 'hand',
+    defaultSettings: {
+      duration: 30,
+      handMode: 'right',
+      mode: 'mix'
+    },
+    settingsSchema: [
+      {
+        key: 'duration',
+        label: '制限時間',
+        options: [
+          { value: 30, label: '30秒', sub: 'おためし・軽め' },
+          { value: 60, label: '60秒', sub: 'しっかり運動' }
+        ]
+      },
+      {
+        key: 'handMode',
+        label: '使用する手',
+        options: [
+          { value: 'right', label: '右手', sub: '右手で挑戦' },
+          { value: 'left', label: '左手', sub: '左手で挑戦' },
+          { value: 'both', label: '両手', sub: '両手で同時に挑戦' }
+        ]
+      },
+      {
+        key: 'mode',
+        label: 'モード',
+        options: [
+          { value: 'gu_pa', label: 'グーパーのみ', sub: 'パー（10点）・グー（10点）' },
+          { value: 'pinch', label: '指先つまみのみ', sub: '親指と輪を作る（30点）' },
+          { value: 'mix', label: 'ミックス', sub: 'グーパー＋つまみ' }
+        ]
+      }
+    ],
+    createGame: (context) => new FingerTrainingGame(context)
   },
   {
     id: 'oral-exercise',

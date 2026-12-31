@@ -1,7 +1,7 @@
 import { GAME_CATALOG } from './config/gamesCatalog.js';
 import { AudioManager } from './core/audioManager.js';
 import { CameraManager } from './core/cameraManager.js';
-import { PoseDetector } from './core/poseDetector.js';
+import { VisionModelManager } from './core/visionModelManager.js';
 import { ScreenManager } from './core/screenManager.js';
 import { GameEngine } from './core/gameEngine.js';
 import { renderMenuView } from './ui/menuView.js';
@@ -11,31 +11,48 @@ import { ResultView } from './ui/resultView.js';
 function bootstrap() {
   const audioManager = new AudioManager();
   const cameraManager = new CameraManager();
-  const poseDetector = new PoseDetector();
+  const visionModelManager = new VisionModelManager();
 
-  // iPad Safari 対策: 最初のユーザー操作で AudioContext をアンロック
-  const unlockAudioOnce = () => {
-    audioManager.unlock();
+  // iPad Safari 対策: interrupted / suspended からの復帰も考慮してタップ毎に再アンロック
+  const ensureAudioUnlocked = () => {
+    if (!audioManager.isRunning()) {
+      audioManager.unlock();
+    }
   };
-  document.addEventListener('pointerdown', unlockAudioOnce, { once: true, passive: true });
-  document.addEventListener('touchstart', unlockAudioOnce, { once: true, passive: true });
+  document.addEventListener('pointerdown', ensureAudioUnlocked, { passive: true });
+  document.addEventListener('touchstart', ensureAudioUnlocked, { passive: true });
+  document.addEventListener('click', ensureAudioUnlocked, { passive: true });
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') {
+      ensureAudioUnlocked();
+    }
+  });
 
-  // サウンド切替ボタン
+  // サウンド切替ボタン（メニュー画面 & プレイ画面HUD の両方を同期）
   const soundToggleBtn = document.getElementById('btn-sound-toggle');
+  const playSoundBtn = document.getElementById('btn-play-sound');
   const syncSoundButton = () => {
     const muted = audioManager.isMuted();
+    const icon = muted ? '🔇' : '🔊';
     soundToggleBtn.setAttribute('aria-pressed', String(muted));
-    soundToggleBtn.querySelector('.btn-sound-icon').textContent = muted ? '🔇' : '🔊';
+    soundToggleBtn.querySelector('.btn-sound-icon').textContent = icon;
     soundToggleBtn.querySelector('.btn-sound-label').textContent = muted ? '音なし' : '音あり';
+
+    if (playSoundBtn) {
+      playSoundBtn.setAttribute('aria-pressed', String(muted));
+      playSoundBtn.querySelector('.btn-sound-icon').textContent = icon;
+    }
   };
-  soundToggleBtn.addEventListener('click', () => {
+  const handleSoundToggle = () => {
     audioManager.unlock();
     const muted = audioManager.toggleMute();
     syncSoundButton();
     if (!muted) {
       audioManager.playUiTap();
     }
-  });
+  };
+  soundToggleBtn.addEventListener('click', handleSoundToggle);
+  playSoundBtn?.addEventListener('click', handleSoundToggle);
   syncSoundButton();
 
   let selectedGameDef = GAME_CATALOG[0];
@@ -97,7 +114,7 @@ function bootstrap() {
     debugToggleElement: document.getElementById('toggle-mouse-debug'),
     debugBadgeElement: document.getElementById('debug-mode-badge'),
     cameraManager,
-    poseDetector,
+    visionModelManager,
     audioManager,
     onComplete(result, gameDef) {
       resultView.show({ result, gameDef });

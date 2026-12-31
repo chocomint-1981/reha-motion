@@ -10,6 +10,18 @@ export class BaseGame {
     this.onScorePopup = onScorePopup || (() => {});
   }
 
+  /**
+   * このゲームが必要とする AI モデル種別（'pose' | 'hand'）
+   */
+  getRequiredModel() {
+    return 'pose';
+  }
+
+  /**
+   * マウス操作デバッグモード中にキャンバスをクリックしたときのフック
+   */
+  onDebugClick(_inputState, _viewport) {}
+
   /** @param {{ width: number, height: number, topHudHeight: number }} _viewport */
   init(_viewport) {}
 

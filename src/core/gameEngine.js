@@ -28,7 +28,7 @@ export class GameEngine {
     debugToggleElement,
     debugBadgeElement,
     cameraManager,
-    poseDetector,
+    visionModelManager,
     audioManager,
     onComplete
   }) {
@@ -55,13 +55,14 @@ export class GameEngine {
     this.debugBadgeEl = debugBadgeElement;
 
     this.cameraManager = cameraManager;
-    this.poseDetector = poseDetector;
+    this.visionModelManager = visionModelManager;
     this.audioManager = audioManager;
     this.onComplete = onComplete;
 
     this.activeGame = null;
     this.activeGameDef = null;
     this.activeSettings = null;
+    this.activeModelType = 'pose';
 
     this.rafId = null;
     this.sessionToken = 0;
@@ -159,6 +160,9 @@ export class GameEngine {
     if (!this.isDebugMouse) return;
     this.audioManager.unlock();
     this._updatePointerFromEvent(event);
+    if (this.phase === 'playing') {
+      this.activeGame?.onDebugClick?.(this.lastInputState, this.viewport);
+    }
   }
 
   _handlePointerLeave() {
@@ -228,7 +232,7 @@ export class GameEngine {
       // カメラを停止し、そのままカウントダウン／プレイ継続
       this.sessionToken += 1;
       this.cameraManager.stop();
-      this.poseDetector.resetTracking();
+      this.visionModelManager.resetTracking();
       this._hideOverlay();
       this.pointer.x = this.viewport.width * 0.5;
       this.pointer.y = this.viewport.height * 0.55;
@@ -260,8 +264,15 @@ export class GameEngine {
         return;
       }
 
-      this.poseDetector.resetTracking();
-      await this.poseDetector.init((message) => {
+      // iPad Safari 対策: カメラ起動直後に AudioContext を再確認・復帰
+      this.audioManager.unlock();
+
+      const modelType =
+        this.activeGameDef?.visionModel || this.activeGame?.getRequiredModel?.() || 'pose';
+      this.activeModelType = modelType;
+
+      this.visionModelManager.resetTracking();
+      await this.visionModelManager.acquire(modelType, (message) => {
         if (token === this.sessionToken) {
           this._showLoading(message, '映像は端末内のみで処理され、外部送信・保存はされません。');
         }
@@ -380,10 +391,10 @@ export class GameEngine {
     this._hideCalibration();
 
     this.cameraManager.stop();
-    this.poseDetector.resetTracking();
+    this.visionModelManager.resetTracking();
 
     if (releaseModel) {
-      this.poseDetector.dispose();
+      this.visionModelManager.releaseAll();
     }
 
     if (this.activeGame) {
@@ -550,6 +561,7 @@ export class GameEngine {
           right: mode === 'left' ? null : pt
         },
         body: null,
+        handLandmarks: [],
         pointer: pointerState,
         poseLandmarks: null,
         isDebugMouse: true,
@@ -557,11 +569,35 @@ export class GameEngine {
       };
     }
 
-    const rawLandmarks = this.poseDetector.detect(this.video, now);
+    if (this.activeModelType === 'hand') {
+      const rawHands = this.visionModelManager.detect(this.video, now) || [];
+      const mappedHands = rawHands.map((hand) => ({
+        side: hand.side,
+        score: hand.score ?? 1,
+        landmarks: hand.landmarks.map((lm) => ({
+          x: coverRect.offsetX + (1 - lm.x) * coverRect.drawW,
+          y: coverRect.offsetY + lm.y * coverRect.drawH,
+          z: lm.z ?? 0
+        }))
+      }));
+
+      return {
+        hands: { left: null, right: null },
+        body: null,
+        handLandmarks: mappedHands,
+        pointer: pointerState,
+        poseLandmarks: null,
+        isDebugMouse: false,
+        now
+      };
+    }
+
+    const rawLandmarks = this.visionModelManager.detect(this.video, now);
     if (!rawLandmarks) {
       return {
         hands: { left: null, right: null },
         body: null,
+        handLandmarks: [],
         pointer: pointerState,
         poseLandmarks: null,
         isDebugMouse: false,
@@ -611,6 +647,7 @@ export class GameEngine {
         shoulderMid
       },
       pointer: pointerState,
+      handLandmarks: [],
       poseLandmarks: mappedLandmarks,
       isDebugMouse: false,
       now

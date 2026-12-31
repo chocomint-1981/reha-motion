@@ -10,14 +10,38 @@ export class AudioManager {
     this.noiseBuffer = null;
   }
 
+  _configureAudioSession() {
+    try {
+      if ('audioSession' in navigator && navigator.audioSession) {
+        navigator.audioSession.type = 'playback';
+      }
+    } catch {
+      // 未対応環境は無視
+    }
+  }
+
   _ensureContext() {
+    this._configureAudioSession();
+    if (this.ctx && this.ctx.state === 'closed') {
+      this.ctx = null;
+      this.noiseBuffer = null;
+    }
     if (!this.ctx) {
       const AudioCtx = window.AudioContext || window.webkitAudioContext;
       if (!AudioCtx) return null;
       this.ctx = new AudioCtx();
+      this.ctx.addEventListener('statechange', () => {
+        if (!this.muted && this.ctx && (this.ctx.state === 'interrupted' || this.ctx.state === 'suspended')) {
+          this.ctx.resume().catch(() => {});
+        }
+      });
       this._createNoiseBuffer();
     }
     return this.ctx;
+  }
+
+  isRunning() {
+    return Boolean(this.ctx && this.ctx.state === 'running');
   }
 
   _createNoiseBuffer() {
@@ -33,13 +57,14 @@ export class AudioManager {
   }
 
   /**
-   * 最初のユーザー操作で呼び出し、iPad Safari の再生ロックを解除する
+   * ユーザー操作で呼び出し、iPad Safari の再生ロックや interrupted 状態を解除する
    */
   unlock() {
+    this._configureAudioSession();
     const ctx = this._ensureContext();
     if (!ctx) return;
 
-    if (ctx.state === 'suspended') {
+    if (ctx.state !== 'running') {
       ctx.resume().catch(() => {});
     }
 
@@ -71,7 +96,8 @@ export class AudioManager {
     if (this.muted) return false;
     const ctx = this._ensureContext();
     if (!ctx) return false;
-    if (ctx.state === 'suspended') {
+    if (ctx.state !== 'running') {
+      // iPad Safari の suspended / interrupted の両方を復帰させる
       ctx.resume().catch(() => {});
     }
     return true;
@@ -430,6 +456,44 @@ export class AudioManager {
       gain.connect(ctx.destination);
       osc.start(start);
       osc.stop(start + note.dur + 0.02);
+    }
+  }
+
+  /**
+   * 手指トレーニング達成音（Game 4）
+   * @param {boolean} isPinch true のとき指先つまみ（30点）
+   */
+  playFingerClear(isPinch = false) {
+    if (!this._canPlay()) return;
+    const ctx = this.ctx;
+    const now = ctx.currentTime;
+
+    const notes = isPinch
+      ? [
+          { freq: 880.0, delay: 0, dur: 0.16 }, // A5
+          { freq: 1108.73, delay: 0.06, dur: 0.18 }, // C#6
+          { freq: 1318.51, delay: 0.12, dur: 0.28 } // E6
+        ]
+      : [
+          { freq: 659.25, delay: 0, dur: 0.13 }, // E5
+          { freq: 880.0, delay: 0.065, dur: 0.22 } // A5
+        ];
+
+    for (const note of notes) {
+      const start = now + note.delay;
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = isPinch ? 'sine' : 'triangle';
+      osc.frequency.setValueAtTime(note.freq, start);
+
+      gain.gain.setValueAtTime(0.0001, start);
+      gain.gain.linearRampToValueAtTime(isPinch ? 0.18 : 0.2, start + 0.01);
+      gain.gain.exponentialRampToValueAtTime(0.0001, start + note.dur);
+
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(start);
+      osc.stop(start + note.dur + 0.03);
     }
   }
 }
