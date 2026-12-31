@@ -111,6 +111,14 @@
       <!-- 上部スコアポップアップ表示 -->
       <div id="score-popup-layer" class="score-popup-layer" aria-live="polite"></div>
 
+      <!-- 立ち上がりチャレンジ等の基準姿勢登録オーバーレイ -->
+      <div id="calibration-overlay" class="calibration-overlay is-hidden" role="region" aria-live="polite">
+        <p id="calibration-hint" class="calibration-hint">椅子に座った姿勢で基準を登録してください</p>
+        <button id="btn-calibrate" type="button" class="btn-cta btn-calibrate">
+          座った姿勢で基準を登録
+        </button>
+      </div>
+
       <!-- 準備中 / エラーオーバーレイ -->
       <div id="play-status-overlay" class="play-status-overlay is-hidden" role="dialog" aria-live="polite">
         <div class="status-card">

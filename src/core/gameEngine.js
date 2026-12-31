@@ -22,6 +22,9 @@ export class GameEngine {
     statusTextElement,
     statusDetailElement,
     statusActionsElement,
+    calibrationOverlayElement,
+    calibrationHintElement,
+    calibrationButtonElement,
     debugToggleElement,
     debugBadgeElement,
     cameraManager,
@@ -44,6 +47,10 @@ export class GameEngine {
     this.statusDetailEl = statusDetailElement;
     this.statusActionsEl = statusActionsElement;
 
+    this.calibrationOverlayEl = calibrationOverlayElement;
+    this.calibrationHintEl = calibrationHintElement;
+    this.calibrationButtonEl = calibrationButtonElement;
+
     this.debugToggleEl = debugToggleElement;
     this.debugBadgeEl = debugBadgeElement;
 
@@ -58,9 +65,10 @@ export class GameEngine {
 
     this.rafId = null;
     this.sessionToken = 0;
-    this.phase = 'idle'; // 'idle' | 'loading' | 'countdown' | 'playing' | 'error'
+    this.phase = 'idle'; // 'idle' | 'loading' | 'calibrating' | 'countdown' | 'playing' | 'error'
     this.isDebugMouse = false;
     this.hasCameraError = false;
+    this.lastInputState = null;
 
     this.viewport = { width: 1024, height: 768, topHudHeight: 90 };
     this.countdownElapsed = 0;
@@ -194,7 +202,7 @@ export class GameEngine {
     this.activeGame.init(this.viewport);
 
     if (this.isDebugMouse) {
-      this._beginCountdown();
+      this._beginPrePlay();
       return;
     }
 
@@ -227,7 +235,7 @@ export class GameEngine {
       this.pointer.active = true;
 
       if (this.phase === 'loading' || this.phase === 'error' || this.phase === 'idle') {
-        this._beginCountdown();
+        this._beginPrePlay();
       }
     } else {
       // デバッグ OFF 時: カメラ＋AIモデルを再度初期化して再開
@@ -263,7 +271,7 @@ export class GameEngine {
 
       this.hasCameraError = false;
       this._hideOverlay();
-      this._beginCountdown();
+      this._beginPrePlay();
     } catch (err) {
       if (token !== this.sessionToken) return;
       this.cameraManager.stop();
@@ -277,8 +285,60 @@ export class GameEngine {
     }
   }
 
+  _beginPrePlay() {
+    if (this.activeGame?.needsCalibration?.()) {
+      this._beginCalibration();
+    } else {
+      this._beginCountdown();
+    }
+  }
+
+  _beginCalibration() {
+    this._hideOverlay();
+    this.phase = 'calibrating';
+    const config = this.activeGame?.getCalibrationConfig?.() || {};
+
+    if (this.calibrationHintEl) {
+      this.calibrationHintEl.textContent = config.hint || '基準となる姿勢でボタンを押してください';
+      this.calibrationHintEl.classList.remove('is-warning');
+    }
+    if (this.calibrationButtonEl) {
+      this.calibrationButtonEl.textContent = config.buttonText || '基準を登録';
+    }
+    this.calibrationOverlayEl?.classList.remove('is-hidden');
+
+    this.lastFrameTime = performance.now();
+    if (this.rafId === null) {
+      this.rafId = window.requestAnimationFrame(this._tick);
+    }
+  }
+
+  triggerCalibration() {
+    if (this.phase !== 'calibrating' || !this.activeGame) return;
+
+    const result = this.activeGame.calibrate(this.lastInputState, this.viewport) || { ok: true };
+    if (result.ok) {
+      this.audioManager.playCalibrationConfirm();
+      this._hideCalibration();
+      this._beginCountdown();
+      return;
+    }
+
+    this.audioManager.playUiTap();
+    if (this.calibrationHintEl && result.message) {
+      this.calibrationHintEl.textContent = result.message;
+      this.calibrationHintEl.classList.add('is-warning');
+    }
+  }
+
+  _hideCalibration() {
+    this.calibrationOverlayEl?.classList.add('is-hidden');
+    this.calibrationHintEl?.classList.remove('is-warning');
+  }
+
   _beginCountdown() {
     this._hideOverlay();
+    this._hideCalibration();
     this.phase = 'countdown';
     this.countdownElapsed = 0;
     this.lastCountdownCue = null;
@@ -295,6 +355,10 @@ export class GameEngine {
 
   abort() {
     if (!this.activeGame) return null;
+    if (this.phase === 'calibrating' || this.phase === 'loading' || this.phase === 'error') {
+      this.stop({ releaseModel: false });
+      return null;
+    }
     const result = this.activeGame.getResult(true);
     this.stop({ releaseModel: false });
     return result;
@@ -309,9 +373,11 @@ export class GameEngine {
     }
 
     this.phase = 'idle';
+    this.lastInputState = null;
     this._detachListeners();
     this._clearPopups();
     this._hideOverlay();
+    this._hideCalibration();
 
     this.cameraManager.stop();
     this.poseDetector.resetTracking();
@@ -327,7 +393,7 @@ export class GameEngine {
   }
 
   _tick(now) {
-    if (this.phase !== 'countdown' && this.phase !== 'playing') {
+    if (this.phase !== 'calibrating' && this.phase !== 'countdown' && this.phase !== 'playing') {
       this.rafId = null;
       return;
     }
@@ -339,12 +405,16 @@ export class GameEngine {
     // 1. 背景（鏡像カメラ映像 or デバッグ用スタジオ背景）を描画
     const coverRect = this._renderBackground(now);
 
-    // 2. 入力（手首座標 or マウス座標）を取得
+    // 2. 入力（手首・体幹座標 or マウス座標）を取得
     const inputState = this._buildInputState(now, coverRect);
+    this.lastInputState = inputState;
 
     // 3. フェーズごとの更新・描画
-    if (this.phase === 'countdown') {
+    if (this.phase === 'calibrating') {
+      this.activeGame?.renderCalibrationOverlay(this.ctx, inputState, this.viewport);
+    } else if (this.phase === 'countdown') {
       this.countdownElapsed += dt;
+      this.activeGame?.onCountdownFrame(dt, inputState, this.viewport);
       this.activeGame?.renderCountdownOverlay(this.ctx, inputState, this.viewport);
       this._renderGuideAndCountdown(this.countdownElapsed);
 
@@ -460,6 +530,12 @@ export class GameEngine {
   }
 
   _buildInputState(now, coverRect) {
+    const pointerState = {
+      x: this.pointer.x,
+      y: this.pointer.y,
+      active: this.pointer.active
+    };
+
     if (this.isDebugMouse) {
       const mode = this.activeSettings?.handMode || 'both';
       const pt = {
@@ -473,6 +549,8 @@ export class GameEngine {
           left: mode === 'left' ? pt : null,
           right: mode === 'left' ? null : pt
         },
+        body: null,
+        pointer: pointerState,
         poseLandmarks: null,
         isDebugMouse: true,
         now
@@ -483,6 +561,8 @@ export class GameEngine {
     if (!rawLandmarks) {
       return {
         hands: { left: null, right: null },
+        body: null,
+        pointer: pointerState,
         poseLandmarks: null,
         isDebugMouse: false,
         now
@@ -506,12 +586,31 @@ export class GameEngine {
       visibility: lm.visibility ?? 1
     }));
 
+    const nose = mapPoint(rawLandmarks[LANDMARKS.NOSE]);
+    const leftShoulder = mapPoint(rawLandmarks[LANDMARKS.LEFT_SHOULDER]);
+    const rightShoulder = mapPoint(rawLandmarks[LANDMARKS.RIGHT_SHOULDER]);
+    const shoulderMid =
+      leftShoulder && rightShoulder
+        ? {
+            x: (leftShoulder.x + rightShoulder.x) * 0.5,
+            y: (leftShoulder.y + rightShoulder.y) * 0.5,
+            visibility: Math.min(leftShoulder.visibility, rightShoulder.visibility)
+          }
+        : null;
+
     // 鏡像反転しているため、画面上の右手(プレイヤーの右手)は MediaPipe の RIGHT_WRIST(16)
     return {
       hands: {
         left: mapPoint(rawLandmarks[LANDMARKS.LEFT_WRIST]),
         right: mapPoint(rawLandmarks[LANDMARKS.RIGHT_WRIST])
       },
+      body: {
+        nose,
+        leftShoulder,
+        rightShoulder,
+        shoulderMid
+      },
+      pointer: pointerState,
       poseLandmarks: mappedLandmarks,
       isDebugMouse: false,
       now
@@ -561,9 +660,12 @@ export class GameEngine {
     }
 
     // 案内メッセージピル
-    const hintText = this.isDebugMouse
-      ? 'マウスを動かして準備してください'
-      : '枠の中に上半身が入るようにしてください';
+    const customHint = this.activeGame?.getCountdownHint?.(this.isDebugMouse);
+    const hintText =
+      customHint ||
+      (this.isDebugMouse
+        ? 'マウスを動かして準備してください'
+        : '枠の中に上半身が入るようにしてください');
     ctx.font = '800 22px "Hiragino Sans", "Yu Gothic UI", sans-serif';
     const textW = ctx.measureText(hintText).width;
     const pillW = Math.min(W - 40, textW + 48);
@@ -662,10 +764,16 @@ export class GameEngine {
     this.hudScoreEl.textContent = `${score}点`;
   }
 
-  _showScorePopup({ text, subText = '', isGold = false, color = '' }) {
+  _showScorePopup({ text, subText = '', isGold = false, isPenalty = false, color = '' }) {
     const banner = document.createElement('div');
-    banner.className = `score-popup-banner${isGold ? ' popup-gold' : ''}`;
-    if (!isGold && color) {
+    let extraClass = '';
+    if (isGold) {
+      extraClass = ' popup-gold';
+    } else if (isPenalty) {
+      extraClass = ' popup-penalty';
+    }
+    banner.className = `score-popup-banner${extraClass}`;
+    if (!isGold && !isPenalty && color) {
       banner.style.borderColor = color;
     }
 

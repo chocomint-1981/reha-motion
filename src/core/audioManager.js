@@ -278,4 +278,147 @@ export class AudioManager {
       osc.stop(start + note.dur + 0.04);
     }
   }
+
+  /**
+   * 果物キャッチ時の心地よいチャイム音（Game 2）
+   * @param {'large' | 'medium' | 'small'} tier
+   */
+  playCatch(tier = 'medium') {
+    if (!this._canPlay()) return;
+    const ctx = this.ctx;
+    const now = ctx.currentTime;
+
+    const pairs = {
+      large: [523.25, 659.25], // C5 -> E5
+      medium: [587.33, 739.99], // D5 -> F#5
+      small: [659.25, 880.0] // E5 -> A5
+    };
+    const [f1, f2] = pairs[tier] ?? pairs.medium;
+
+    [f1, f2].forEach((freq, idx) => {
+      const start = now + idx * 0.055;
+      const dur = idx === 0 ? 0.11 : 0.2;
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(freq, start);
+
+      gain.gain.setValueAtTime(0.0001, start);
+      gain.gain.linearRampToValueAtTime(0.2, start + 0.01);
+      gain.gain.exponentialRampToValueAtTime(0.0001, start + dur);
+
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(start);
+      osc.stop(start + dur + 0.02);
+    });
+  }
+
+  /**
+   * イガグリ等のお邪魔アイテム用の低いブザー音（Game 2）
+   */
+  playPenaltyBuzzer() {
+    if (!this._canPlay()) return;
+    const ctx = this.ctx;
+    const now = ctx.currentTime;
+
+    const filter = ctx.createBiquadFilter();
+    filter.type = 'lowpass';
+    filter.frequency.setValueAtTime(520, now);
+
+    const masterGain = ctx.createGain();
+    masterGain.gain.setValueAtTime(0.0001, now);
+    masterGain.gain.linearRampToValueAtTime(0.2, now + 0.015);
+    masterGain.gain.setValueAtTime(0.18, now + 0.18);
+    masterGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.27);
+
+    const osc1 = ctx.createOscillator();
+    osc1.type = 'sawtooth';
+    osc1.frequency.setValueAtTime(150, now);
+    osc1.frequency.linearRampToValueAtTime(112, now + 0.26);
+
+    const osc2 = ctx.createOscillator();
+    osc2.type = 'triangle';
+    osc2.frequency.setValueAtTime(144, now);
+    osc2.frequency.linearRampToValueAtTime(106, now + 0.26);
+
+    osc1.connect(filter);
+    osc2.connect(filter);
+    filter.connect(masterGain);
+    masterGain.connect(ctx.destination);
+
+    osc1.start(now);
+    osc2.start(now);
+    osc1.stop(now + 0.29);
+    osc2.stop(now + 0.29);
+  }
+
+  /**
+   * 立ち上がり完了時の達成音（Game 3）
+   * @param {boolean} isFullExtension true のとき「しっかり伸展（20点）」
+   */
+  playStandRep(isFullExtension = false) {
+    if (!this._canPlay()) return;
+    const ctx = this.ctx;
+    const now = ctx.currentTime;
+
+    const notes = isFullExtension
+      ? [
+          { freq: 783.99, delay: 0, dur: 0.18 }, // G5
+          { freq: 987.77, delay: 0.055, dur: 0.2 }, // B5
+          { freq: 1174.66, delay: 0.11, dur: 0.24 }, // D6
+          { freq: 1567.98, delay: 0.165, dur: 0.34 } // G6
+        ]
+      : [
+          { freq: 783.99, delay: 0, dur: 0.15 }, // G5
+          { freq: 1046.5, delay: 0.075, dur: 0.28 } // C6
+        ];
+
+    for (const note of notes) {
+      const start = now + note.delay;
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = isFullExtension ? 'sine' : 'triangle';
+      osc.frequency.setValueAtTime(note.freq, start);
+
+      gain.gain.setValueAtTime(0.0001, start);
+      gain.gain.linearRampToValueAtTime(isFullExtension ? 0.18 : 0.2, start + 0.012);
+      gain.gain.exponentialRampToValueAtTime(0.0001, start + note.dur);
+
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(start);
+      osc.stop(start + note.dur + 0.03);
+    }
+  }
+
+  /**
+   * 基準姿勢登録完了のやさしい確認音
+   */
+  playCalibrationConfirm() {
+    if (!this._canPlay()) return;
+    const ctx = this.ctx;
+    const now = ctx.currentTime;
+    const notes = [
+      { freq: 523.25, delay: 0, dur: 0.14 }, // C5
+      { freq: 783.99, delay: 0.08, dur: 0.24 } // G5
+    ];
+
+    for (const note of notes) {
+      const start = now + note.delay;
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(note.freq, start);
+
+      gain.gain.setValueAtTime(0.0001, start);
+      gain.gain.linearRampToValueAtTime(0.18, start + 0.012);
+      gain.gain.exponentialRampToValueAtTime(0.0001, start + note.dur);
+
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(start);
+      osc.stop(start + note.dur + 0.02);
+    }
+  }
 }

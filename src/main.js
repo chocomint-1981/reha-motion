@@ -91,6 +91,9 @@ function bootstrap() {
     statusTextElement: document.getElementById('play-status-text'),
     statusDetailElement: document.getElementById('play-status-detail'),
     statusActionsElement: document.getElementById('play-status-actions'),
+    calibrationOverlayElement: document.getElementById('calibration-overlay'),
+    calibrationHintElement: document.getElementById('calibration-hint'),
+    calibrationButtonElement: document.getElementById('btn-calibrate'),
     debugToggleElement: document.getElementById('toggle-mouse-debug'),
     debugBadgeElement: document.getElementById('debug-mode-badge'),
     cameraManager,
@@ -142,6 +145,12 @@ function bootstrap() {
       settingsView.showGame(gameDef);
       screenManager.show('settings');
     }
+  });
+
+  // 基準姿勢登録ボタン（立ち上がりチャレンジ等で使用）
+  document.getElementById('btn-calibrate').addEventListener('click', () => {
+    audioManager.unlock();
+    engine.triggerCalibration();
   });
 
   // プレイ画面の「おわる（中断）」ボタン

@@ -53,7 +53,8 @@ export class ResultView {
       dot.style.backgroundColor = item.color || '#0f766e';
 
       const text = document.createElement('span');
-      text.textContent = `${item.label}：${item.count}個`;
+      const unit = item.unit || result.countUnit || '個';
+      text.textContent = `${item.label}：${item.count}${unit}`;
 
       pill.append(dot, text);
       this.breakdownEl.appendChild(pill);

@@ -1,4 +1,6 @@
 import { BalloonTouchGame } from '../games/balloonTouch/BalloonTouchGame.js';
+import { TrunkBalanceGame } from '../games/trunkBalance/TrunkBalanceGame.js';
+import { SitToStandGame } from '../games/sitToStand/SitToStandGame.js';
 
 /**
  * 拡張可能なゲームカタログ
@@ -49,16 +51,72 @@ export const GAME_CATALOG = [
   {
     id: 'trunk-balance',
     title: '体幹バランス',
-    subtitle: '体を左右に傾けてバランスを保とう',
+    subtitle: '体を左右に傾けて果物をキャッチしよう',
     icon: '⚖️',
-    status: 'coming_soon'
+    status: 'ready',
+    defaultSettings: {
+      duration: 30,
+      obstacles: true,
+      sensitivity: 'gentle'
+    },
+    settingsSchema: [
+      {
+        key: 'duration',
+        label: '制限時間',
+        options: [
+          { value: 30, label: '30秒', sub: 'おためし・軽め' },
+          { value: 60, label: '60秒', sub: 'しっかり運動' }
+        ]
+      },
+      {
+        key: 'obstacles',
+        label: 'お邪魔アイテム',
+        options: [
+          { value: true, label: 'オン', sub: 'イガグリ（-10点）あり' },
+          { value: false, label: 'オフ', sub: '果物だけ落ちてくる' }
+        ]
+      },
+      {
+        key: 'sensitivity',
+        label: '反応感度',
+        options: [
+          { value: 'gentle', label: 'やさしめ', sub: '少しの傾きで端まで届く' },
+          { value: 'normal', label: 'ふつう', sub: 'しっかり体を傾けて動かす' }
+        ]
+      }
+    ],
+    createGame: (context) => new TrunkBalanceGame(context)
   },
   {
     id: 'sit-to-stand',
     title: '立ち上がりチャレンジ',
     subtitle: '椅子からの立ち座りで足腰をきたえよう',
     icon: '🪑',
-    status: 'coming_soon'
+    status: 'ready',
+    defaultSettings: {
+      duration: 30,
+      targetHeight: 'standard'
+    },
+    settingsSchema: [
+      {
+        key: 'duration',
+        label: '制限時間',
+        options: [
+          { value: 30, label: '30秒', sub: 'おためし・軽め' },
+          { value: 60, label: '60秒', sub: 'しっかり運動' }
+        ]
+      },
+      {
+        key: 'targetHeight',
+        label: '目標の高さ',
+        options: [
+          { value: 'low', label: '低め', sub: '無理なく軽めの立ち上がり' },
+          { value: 'standard', label: '標準', sub: 'いつもの立ち上がり目安' },
+          { value: 'high', label: '高め', sub: 'しっかり伸びるチャレンジ' }
+        ]
+      }
+    ],
+    createGame: (context) => new SitToStandGame(context)
   },
   {
     id: 'finger-training',

@@ -33,6 +33,48 @@ export class BaseGame {
   render(_ctx, _inputState, _viewport) {}
 
   /**
+   * カウントダウン前に基準姿勢の登録（キャリブレーション）が必要か
+   */
+  needsCalibration() {
+    return false;
+  }
+
+  /**
+   * キャリブレーション画面の文言設定
+   */
+  getCalibrationConfig() {
+    return {
+      buttonText: '基準を登録',
+      hint: ''
+    };
+  }
+
+  /**
+   * 基準姿勢登録の実行
+   * @returns {{ ok: boolean, message?: string }}
+   */
+  calibrate(_inputState, _viewport) {
+    return { ok: true };
+  }
+
+  /**
+   * キャリブレーション中の Canvas 描画フック
+   */
+  renderCalibrationOverlay(_ctx, _inputState, _viewport) {}
+
+  /**
+   * カウントダウン中の毎フレーム更新フック（例: 中央位置サンプル収集）
+   */
+  onCountdownFrame(_dt, _inputState, _viewport) {}
+
+  /**
+   * カウントダウン上部の案内文（null ならエンジン既定文言を使用）
+   */
+  getCountdownHint(_isDebugMouse) {
+    return null;
+  }
+
+  /**
    * カウントダウン中も手のカーソル等をテスト表示するためのフック
    */
   renderCountdownOverlay(_ctx, _inputState, _viewport) {}
