@@ -1,0 +1,15 @@
+{
+  "name": "reha-motion",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "description": "高齢者・リハビリ向けインカメラ体感ゲームWebアプリ（仮）",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview"
+  },
+  "devDependencies": {
+    "vite": "^6.0.0"
+  }
+}

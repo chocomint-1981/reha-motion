@@ -1,0 +1,183 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta
+    name="viewport"
+    content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"
+  />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="format-detection" content="telephone=no" />
+  <title>リハモーション（仮）</title>
+  <link rel="stylesheet" href="./styles/main.css" />
+</head>
+<body>
+  <div id="app" class="app-shell">
+    <!-- 1. メインメニュー画面 -->
+    <section id="screen-menu" class="screen screen-menu is-active" aria-label="メインメニュー">
+      <header class="menu-header">
+        <div class="brand-block">
+          <div class="brand-icon" aria-hidden="true">🌈</div>
+          <div>
+            <h1 class="brand-title">リハモーション<span class="brand-sub">（仮）</span></h1>
+            <p class="brand-caption">からだを楽しく動かす体感リハビリゲーム</p>
+          </div>
+        </div>
+        <button
+          id="btn-sound-toggle"
+          type="button"
+          class="btn-pill btn-sound"
+          aria-pressed="false"
+          aria-label="効果音のオン・オフを切り替え"
+        >
+          <span class="btn-sound-icon" aria-hidden="true">🔊</span>
+          <span class="btn-sound-label">音あり</span>
+        </button>
+      </header>
+
+      <div class="privacy-banner" role="note">
+        <span aria-hidden="true">🔒</span>
+        <span>カメラ映像は端末内のみで処理され、外部送信・保存は一切されません</span>
+      </div>
+
+      <main class="menu-main">
+        <h2 class="section-heading">あそぶゲームを選んでください</h2>
+        <div id="menu-grid" class="menu-grid" role="list"></div>
+      </main>
+
+      <footer class="menu-footer">
+        <span>iPad（横画面）・PCブラウザ対応</span>
+      </footer>
+    </section>
+
+    <!-- 2. 開始前設定画面 -->
+    <section id="screen-settings" class="screen screen-settings" aria-label="ゲーム設定">
+      <header class="settings-header">
+        <button id="btn-settings-back" type="button" class="btn-pill btn-secondary">
+          ← メニューへ戻る
+        </button>
+        <div class="settings-title-wrap">
+          <span id="settings-game-icon" class="settings-game-icon" aria-hidden="true">🎈</span>
+          <div>
+            <h1 id="settings-game-title" class="settings-title">風船タッチ</h1>
+            <p id="settings-game-desc" class="settings-desc">うかぶ風船に手を伸ばしてタッチしよう</p>
+          </div>
+        </div>
+      </header>
+
+      <main class="settings-main">
+        <div id="settings-options" class="settings-options"></div>
+      </main>
+
+      <footer class="settings-footer">
+        <button id="btn-start-game" type="button" class="btn-cta btn-start">
+          ゲームを始める
+        </button>
+      </footer>
+    </section>
+
+    <!-- 3. プレイ画面 -->
+    <section id="screen-play" class="screen screen-play" aria-label="プレイ画面">
+      <video
+        id="camera-video"
+        class="camera-video"
+        autoplay
+        playsinline
+        webkit-playsinline
+        muted
+        aria-hidden="true"
+      ></video>
+
+      <canvas id="game-canvas" class="game-canvas"></canvas>
+
+      <!-- 上部HUD -->
+      <header id="play-hud" class="play-hud">
+        <div class="hud-stats">
+          <div class="hud-card hud-time-card">
+            <span class="hud-label">のこり時間</span>
+            <span id="hud-time" class="hud-value">30秒</span>
+          </div>
+          <div class="hud-card hud-score-card">
+            <span class="hud-label">スコア</span>
+            <span id="hud-score" class="hud-value">0点</span>
+          </div>
+        </div>
+        <button id="btn-abort-game" type="button" class="btn-abort">
+          おわる（中断）
+        </button>
+      </header>
+
+      <!-- 上部スコアポップアップ表示 -->
+      <div id="score-popup-layer" class="score-popup-layer" aria-live="polite"></div>
+
+      <!-- 準備中 / エラーオーバーレイ -->
+      <div id="play-status-overlay" class="play-status-overlay is-hidden" role="dialog" aria-live="polite">
+        <div class="status-card">
+          <div id="play-status-spinner" class="status-spinner" aria-hidden="true"></div>
+          <p id="play-status-text" class="status-text">カメラを準備しています…</p>
+          <p id="play-status-detail" class="status-detail"></p>
+          <div id="play-status-actions" class="status-actions is-hidden">
+            <button id="btn-fallback-debug" type="button" class="btn-cta">
+              マウス操作デバッグで試す
+            </button>
+            <button id="btn-retry-camera" type="button" class="btn-pill btn-secondary">
+              カメラを再試行
+            </button>
+            <button id="btn-status-back" type="button" class="btn-pill btn-secondary">
+              設定に戻る
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- デバッグモード表示バッジ -->
+      <div id="debug-mode-badge" class="debug-mode-badge is-hidden">
+        マウス操作デバッグ中
+      </div>
+
+      <!-- 画面隅デバッグ切替スイッチ -->
+      <label id="debug-toggle-container" class="debug-toggle" title="カメラなしでマウス操作をテストできます">
+        <input id="toggle-mouse-debug" type="checkbox" />
+        <span class="debug-toggle-track" aria-hidden="true">
+          <span class="debug-toggle-thumb"></span>
+        </span>
+        <span class="debug-toggle-label">マウス操作デバッグ</span>
+      </label>
+    </section>
+
+    <!-- 4. リザルト画面 -->
+    <section id="screen-result" class="screen screen-result" aria-label="結果画面">
+      <main class="result-card">
+        <div class="result-icon" aria-hidden="true">🎉</div>
+        <h1 id="result-title" class="result-title">おつかれさまでした！</h1>
+        <p id="result-game-name" class="result-game-name">風船タッチ</p>
+
+        <div class="result-stats">
+          <div class="result-stat-box result-stat-score">
+            <span class="result-stat-label">合計スコア</span>
+            <span id="result-score" class="result-stat-value">0<small>点</small></span>
+          </div>
+          <div class="result-stat-box result-stat-count">
+            <span id="result-count-label" class="result-stat-label">割った数</span>
+            <span id="result-count" class="result-stat-value">0<small>個</small></span>
+          </div>
+        </div>
+
+        <div id="result-breakdown" class="result-breakdown"></div>
+
+        <div class="result-actions">
+          <button id="btn-play-again" type="button" class="btn-cta">
+            もう一度遊ぶ
+          </button>
+          <button id="btn-back-menu" type="button" class="btn-pill btn-secondary btn-large-secondary">
+            メニューへ戻る
+          </button>
+        </div>
+      </main>
+    </section>
+  </div>
+
+  <script type="module" src="./src/main.js"></script>
+</body>
+</html>

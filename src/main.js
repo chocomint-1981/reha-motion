@@ -1,0 +1,192 @@
+import { GAME_CATALOG } from './config/gamesCatalog.js';
+import { AudioManager } from './core/audioManager.js';
+import { CameraManager } from './core/cameraManager.js';
+import { PoseDetector } from './core/poseDetector.js';
+import { ScreenManager } from './core/screenManager.js';
+import { GameEngine } from './core/gameEngine.js';
+import { renderMenuView } from './ui/menuView.js';
+import { SettingsView } from './ui/settingsView.js';
+import { ResultView } from './ui/resultView.js';
+
+function bootstrap() {
+  const audioManager = new AudioManager();
+  const cameraManager = new CameraManager();
+  const poseDetector = new PoseDetector();
+
+  // iPad Safari 対策: 最初のユーザー操作で AudioContext をアンロック
+  const unlockAudioOnce = () => {
+    audioManager.unlock();
+  };
+  document.addEventListener('pointerdown', unlockAudioOnce, { once: true, passive: true });
+  document.addEventListener('touchstart', unlockAudioOnce, { once: true, passive: true });
+
+  // サウンド切替ボタン
+  const soundToggleBtn = document.getElementById('btn-sound-toggle');
+  const syncSoundButton = () => {
+    const muted = audioManager.isMuted();
+    soundToggleBtn.setAttribute('aria-pressed', String(muted));
+    soundToggleBtn.querySelector('.btn-sound-icon').textContent = muted ? '🔇' : '🔊';
+    soundToggleBtn.querySelector('.btn-sound-label').textContent = muted ? '音なし' : '音あり';
+  };
+  soundToggleBtn.addEventListener('click', () => {
+    audioManager.unlock();
+    const muted = audioManager.toggleMute();
+    syncSoundButton();
+    if (!muted) {
+      audioManager.playUiTap();
+    }
+  });
+  syncSoundButton();
+
+  let selectedGameDef = GAME_CATALOG[0];
+  let lastSettings = { ...(selectedGameDef.defaultSettings || {}) };
+
+  const screens = {
+    menu: document.getElementById('screen-menu'),
+    settings: document.getElementById('screen-settings'),
+    play: document.getElementById('screen-play'),
+    result: document.getElementById('screen-result')
+  };
+
+  let engine;
+
+  const screenManager = new ScreenManager(screens, {
+    onLeave(prevName) {
+      if (prevName === 'play') {
+        engine.stop({ releaseModel: false });
+      }
+    }
+  });
+
+  const resultView = new ResultView({
+    titleElement: document.getElementById('result-title'),
+    gameNameElement: document.getElementById('result-game-name'),
+    scoreElement: document.getElementById('result-score'),
+    countLabelElement: document.getElementById('result-count-label'),
+    countElement: document.getElementById('result-count'),
+    breakdownElement: document.getElementById('result-breakdown'),
+    playAgainButton: document.getElementById('btn-play-again'),
+    backMenuButton: document.getElementById('btn-back-menu'),
+    onPlayAgain: () => {
+      audioManager.unlock();
+      audioManager.playUiTap();
+      startGameSession(selectedGameDef, lastSettings);
+    },
+    onBackMenu: () => {
+      audioManager.unlock();
+      audioManager.playUiTap();
+      screenManager.show('menu');
+    }
+  });
+
+  engine = new GameEngine({
+    videoElement: document.getElementById('camera-video'),
+    canvasElement: document.getElementById('game-canvas'),
+    hudTimeElement: document.getElementById('hud-time'),
+    hudScoreElement: document.getElementById('hud-score'),
+    hudElement: document.getElementById('play-hud'),
+    popupLayerElement: document.getElementById('score-popup-layer'),
+    statusOverlayElement: document.getElementById('play-status-overlay'),
+    statusSpinnerElement: document.getElementById('play-status-spinner'),
+    statusTextElement: document.getElementById('play-status-text'),
+    statusDetailElement: document.getElementById('play-status-detail'),
+    statusActionsElement: document.getElementById('play-status-actions'),
+    debugToggleElement: document.getElementById('toggle-mouse-debug'),
+    debugBadgeElement: document.getElementById('debug-mode-badge'),
+    cameraManager,
+    poseDetector,
+    audioManager,
+    onComplete(result, gameDef) {
+      resultView.show({ result, gameDef });
+      screenManager.show('result');
+    }
+  });
+
+  const startGameSession = (gameDef, settings) => {
+    selectedGameDef = gameDef;
+    lastSettings = { ...settings };
+    screenManager.show('play');
+    engine.start(gameDef, settings);
+  };
+
+  const settingsView = new SettingsView({
+    iconElement: document.getElementById('settings-game-icon'),
+    titleElement: document.getElementById('settings-game-title'),
+    descElement: document.getElementById('settings-game-desc'),
+    optionsContainer: document.getElementById('settings-options'),
+    backButton: document.getElementById('btn-settings-back'),
+    startButton: document.getElementById('btn-start-game'),
+    onBack: () => {
+      audioManager.unlock();
+      audioManager.playUiTap();
+      screenManager.show('menu');
+    },
+    onStart: (gameDef, settings) => {
+      audioManager.unlock();
+      audioManager.playUiTap();
+      startGameSession(gameDef, settings);
+    },
+    onOptionTap: () => {
+      audioManager.unlock();
+      audioManager.playUiTap();
+    }
+  });
+
+  renderMenuView({
+    gridElement: document.getElementById('menu-grid'),
+    catalog: GAME_CATALOG,
+    onSelectGame: (gameDef) => {
+      audioManager.unlock();
+      audioManager.playUiTap();
+      selectedGameDef = gameDef;
+      settingsView.showGame(gameDef);
+      screenManager.show('settings');
+    }
+  });
+
+  // プレイ画面の「おわる（中断）」ボタン
+  document.getElementById('btn-abort-game').addEventListener('click', () => {
+    audioManager.unlock();
+    audioManager.playUiTap();
+    const result = engine.abort();
+    if (result) {
+      resultView.show({ result, gameDef: selectedGameDef });
+      screenManager.show('result');
+    } else {
+      screenManager.show('menu');
+    }
+  });
+
+  // カメラエラー時のオーバーレイボタン
+  document.getElementById('btn-fallback-debug').addEventListener('click', () => {
+    audioManager.unlock();
+    audioManager.playUiTap();
+    engine.setDebugMouseMode(true);
+  });
+
+  document.getElementById('btn-retry-camera').addEventListener('click', () => {
+    audioManager.unlock();
+    audioManager.playUiTap();
+    engine.retryCamera();
+  });
+
+  document.getElementById('btn-status-back').addEventListener('click', () => {
+    audioManager.unlock();
+    audioManager.playUiTap();
+    engine.stop({ releaseModel: false });
+    settingsView.showGame(selectedGameDef);
+    screenManager.show('settings');
+  });
+
+  // ページ離脱時はカメラとAIモデルを確実に解放
+  const releaseAll = () => {
+    engine.stop({ releaseModel: true });
+  };
+  window.addEventListener('pagehide', releaseAll);
+  window.addEventListener('beforeunload', releaseAll);
+
+  // 初期画面表示
+  screenManager.show('menu');
+}
+
+bootstrap();
